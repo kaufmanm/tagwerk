@@ -13,10 +13,11 @@ export const OPERATOR = 'DeepDB GmbH';
 export const RESPONSIBLE = 'DeepDB GmbH, vertreten durch Michael Kaufmann';
 /** Öffentlicher Quellcode (Open Source, MIT-Lizenz). */
 export const SOURCE_URL = 'https://github.com/kaufmanm/tagwerk';
-/** Postadresse und Kontakt-E-Mail der Betreiberin (Pflichtangaben für die Datenschutzerklärung). */
+/** Kontakt der Verantwortlichen: Webseite (mit Kontaktangaben), optional Adresse und E-Mail. */
+export const OPERATOR_URL = 'https://deepdb.ch';
 export const OPERATOR_ADDRESS = '';
 export const CONTACT_EMAIL = '';
 
-export const APP_VERSION = '1.4.3';
+export const APP_VERSION = '1.4.4';
 /** Wird beim Deployment durch den Commit-Hash ersetzt. */
 export const BUILD = '__BUILD__';

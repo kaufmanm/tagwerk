@@ -4,7 +4,7 @@ Einfacher Gewohnheits-Tracker als Web-App: läuft in jedem aktuellen Browser, l�
 
 **Direkt nutzen:** https://kaufmanm.github.io/tagwerk/
 
-Betrieben von der **DeepDB GmbH**. Kostenlos, ohne Gewähr (siehe [Lizenz](#lizenz) und in der App unter Einstellungen → „Datenschutz & Haftung“).
+Betrieben von der **DeepDB GmbH** ([deepdb.ch](https://deepdb.ch)). Kostenlos, ohne Gewähr (siehe [Lizenz](#lizenz) und in der App unter Einstellungen → „Datenschutz & Haftung“).
 
 - **Kein Limit** bei der Anzahl der Gewohnheiten
 - **Vier Ziel-Typen** pro Gewohnheit:
