@@ -200,21 +200,36 @@ function TodayView() {
     ],
   });
 
+  const collapsed = collapsedGroups();
   const sections = M.activeCategories(s).map((c) => {
     const list = habits.filter((x) => M.categoryOf(s, x).id === c.id);
     if (!list.length) return null;
     const doneHere = list.filter((x) => M.isDone(s, x, day)).length;
+    const closed = collapsed.has(c.id);
+    const listId = `list-${c.id}`;
     return h(
       'section',
-      { class: 'group', style: { '--c': c.color } },
+      { class: `group${closed ? ' collapsed' : ''}${doneHere === list.length ? ' complete' : ''}`, style: { '--c': c.color } },
       h(
         'h2',
         { class: 'group-title' },
-        h('span', { class: 'emoji', 'aria-hidden': 'true' }, c.icon),
-        h('span', {}, categoryName(c)),
-        h('span', { class: 'count' }, h('span', { 'aria-hidden': 'true' }, `${doneHere}/${list.length}`), h('span', { class: 'sr-only' }, t('doneOf', { done: doneHere, total: list.length }))),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'group-toggle',
+            'aria-expanded': String(!closed),
+            'aria-controls': listId,
+            'data-k': `grp-${c.id}`,
+            onclick: () => toggleGroup(c.id),
+          },
+          h('span', { class: 'emoji', 'aria-hidden': 'true' }, c.icon),
+          h('span', { class: 'group-name' }, categoryName(c)),
+          h('span', { class: 'count' }, h('span', { 'aria-hidden': 'true' }, `${doneHere}/${list.length}`), h('span', { class: 'sr-only' }, t('doneOf', { done: doneHere, total: list.length }))),
+          icon('chevronRight'),
+        ),
       ),
-      h('div', { class: 'card list' }, list.map((x) => [habitRow(s, x, day), M.habitType(x) === 'subgoals' ? subgoalList(s, x, day) : null])),
+      h('div', { class: 'card list', id: listId, hidden: closed }, list.map((x) => [habitRow(s, x, day), M.habitType(x) === 'subgoals' ? subgoalList(s, x, day) : null])),
     );
   });
 
@@ -240,6 +255,21 @@ function TodayView() {
       : null,
     h('p', { class: 'footnote' }, syncStatus().connected ? t('syncedFooter') : t('localOnly')),
   );
+}
+
+// ---------- Kategorien ein-/ausklappen (pro Gerät gemerkt) ----------
+
+function collapsedGroups() {
+  const ids = prefs.get('collapsed');
+  return new Set(Array.isArray(ids) ? ids : []);
+}
+
+function toggleGroup(id) {
+  const set = collapsedGroups();
+  if (set.has(id)) set.delete(id);
+  else set.add(id);
+  prefs.set('collapsed', set.size ? [...set] : undefined);
+  draw();
 }
 
 // ---------- Reihenfolge ändern ----------
@@ -1342,6 +1372,7 @@ async function deleteAllData() {
   if (!ok) return;
   commit(() => M.resetAll());
   prefs.set('lastCategory', undefined);
+  prefs.set('collapsed', undefined);
   ui.day = ui.today;
   toast(t('dataDeleted'));
   replace('/');

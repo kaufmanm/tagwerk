@@ -363,6 +363,57 @@ h1:focus {
   font-variant-numeric: tabular-nums;
 }
 
+.group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% + 12px);
+  min-height: 44px;
+  margin: -10px -6px -10px -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.group-toggle:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 0;
+}
+
+.group-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.group-toggle > .icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  transform: rotate(90deg);
+  transition: transform 0.15s ease;
+}
+
+.group.collapsed .group-toggle > .icon {
+  transform: none;
+}
+
+.group.collapsed.complete .count {
+  color: var(--c);
+}
+
+@media (hover: hover) {
+  .group-toggle:hover {
+    background: var(--chip);
+  }
+}
+
 /* ---------- Reihenfolge ändern ---------- */
 
 .grip {
