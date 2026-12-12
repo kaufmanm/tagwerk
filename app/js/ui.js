@@ -34,6 +34,7 @@ const PATHS = {
   chevronLeft: '<path d="m15 18-6-6 6-6"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
   minus: '<path d="M5 12h14"/>',
+  grip: '<path d="M4 8h16M4 12h16M4 16h16"/>',
   circle: '<circle cx="12" cy="12" r="8.5"/>',
   ban: '<circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/>',
   hash: '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
@@ -148,4 +149,112 @@ export function vibrate(ms) {
   } catch {
     // nicht unterstützt (z. B. iOS)
   }
+}
+
+/**
+ * Macht Einträge eines Containers verschiebbar: am Griff ziehen (Finger oder Maus) oder mit
+ * den Pfeiltasten hoch/runter, wenn der Griff den Fokus hat.
+ * items: Selektor der direkten Kinder, handle: Selektor des Griffs darin.
+ * onMove(from, to) wird nach dem Loslassen aufgerufen (nur bei echter Verschiebung),
+ * onStart/onEnd rahmen das Ziehen ein.
+ */
+export function sortable(container, { items, handle, onMove, onStart, onEnd }) {
+  const list = () => [...container.children].filter((el) => el.matches(items));
+  const itemOf = (target) => {
+    const grip = target.closest?.(handle);
+    const item = grip?.closest(items);
+    return item && item.parentElement === container ? { grip, item } : null;
+  };
+
+  container.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    const hit = itemOf(event.target);
+    if (!hit) return;
+    const all = list();
+    const from = all.indexOf(hit.item);
+    const to = from + (event.key === 'ArrowUp' ? -1 : 1);
+    if (to < 0 || to >= all.length) return;
+    event.preventDefault();
+    onStart?.();
+    onMove(from, to);
+    onEnd?.();
+  });
+
+  container.addEventListener('pointerdown', (event) => {
+    if (event.button > 0) return;
+    const hit = itemOf(event.target);
+    if (!hit) return;
+    event.preventDefault();
+    const { grip, item } = hit;
+    const all = list();
+    const from = all.indexOf(item);
+    const boxes = all.map((el) => el.getBoundingClientRect());
+    const tops = boxes.map((b) => b.top + scrollY);
+    const heights = boxes.map((b) => b.height);
+    const gap = all.length > 1 ? Math.max(0, tops[1] - tops[0] - heights[0]) : 0;
+    const shift = heights[from] + gap;
+    const startY = event.clientY + scrollY;
+    let pointerY = event.clientY;
+    let to = from;
+    let frame = 0;
+
+    const layout = () => {
+      const dy = pointerY + scrollY - startY;
+      item.style.transform = `translateY(${dy}px)`;
+      const center = tops[from] + heights[from] / 2 + dy;
+      to = from;
+      for (let i = 0; i < from; i++) {
+        if (center < tops[i] + heights[i] / 2) {
+          to = i;
+          break;
+        }
+      }
+      for (let i = all.length - 1; i > from && to === from; i--) {
+        if (center > tops[i] + heights[i] / 2) to = i;
+      }
+      all.forEach((el, i) => {
+        if (i === from) return;
+        const offset = to < from && i >= to && i < from ? shift : to > from && i > from && i <= to ? -shift : 0;
+        el.style.transform = offset ? `translateY(${offset}px)` : '';
+      });
+    };
+    // Am oberen/unteren Rand mitscrollen
+    const tick = () => {
+      const edge = 90;
+      const speed = pointerY < edge ? -Math.ceil((edge - pointerY) / 6) : pointerY > innerHeight - edge ? Math.ceil((pointerY - innerHeight + edge) / 6) : 0;
+      if (speed) {
+        scrollBy(0, speed);
+        layout();
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    const onPointerMove = (e) => {
+      pointerY = e.clientY;
+      layout();
+    };
+    const finish = () => {
+      cancelAnimationFrame(frame);
+      grip.removeEventListener('pointermove', onPointerMove);
+      grip.removeEventListener('pointerup', finish);
+      grip.removeEventListener('pointercancel', finish);
+      container.classList.remove('sorting-active');
+      item.classList.remove('dragging');
+      for (const el of all) el.style.transform = '';
+      if (to !== from) onMove(from, to);
+      onEnd?.();
+    };
+
+    onStart?.();
+    container.classList.add('sorting-active');
+    item.classList.add('dragging');
+    try {
+      grip.setPointerCapture(event.pointerId);
+    } catch {
+      // ältere Browser: Ereignisse kommen trotzdem am Griff an
+    }
+    grip.addEventListener('pointermove', onPointerMove);
+    grip.addEventListener('pointerup', finish);
+    grip.addEventListener('pointercancel', finish);
+    frame = requestAnimationFrame(tick);
+  });
 }

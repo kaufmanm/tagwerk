@@ -363,6 +363,103 @@ h1:focus {
   font-variant-numeric: tabular-nums;
 }
 
+/* ---------- Reihenfolge ändern ---------- */
+
+.grip {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  margin-left: auto;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.grip .icon {
+  width: 22px;
+  height: 22px;
+}
+
+.grip:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+
+.group-title .grip {
+  width: 44px;
+  height: 40px;
+  margin: -8px -6px -8px auto;
+}
+
+.sort-row {
+  gap: 14px;
+  padding-left: 16px;
+}
+
+.sort-row .row-title {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 0;
+}
+
+.type-dot {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c, var(--accent)) 18%, transparent);
+  color: var(--c, var(--accent));
+}
+
+.type-dot .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.sort-hint {
+  margin: 4px 4px 0;
+}
+
+.sort-entry {
+  margin-top: 28px;
+}
+
+.sorting-active > * {
+  transition: transform 0.15s ease;
+}
+
+.sorting-active > .dragging {
+  position: relative;
+  z-index: 5;
+  transition: none;
+  cursor: grabbing;
+}
+
+.list > .row.dragging {
+  background: var(--card);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
+}
+
+.list > .row.dragging::before {
+  display: none;
+}
+
+.group.dragging {
+  border-radius: var(--radius);
+  background: var(--bg);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.18);
+}
+
 .group-hint {
   margin: 8px 4px 0;
   font-size: 0.8125rem;

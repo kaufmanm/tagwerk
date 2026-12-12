@@ -167,3 +167,47 @@ test('Serien', () => {
   assert.equal(bestStreak(days), 4);
   assert.equal(bestStreak(new Set()), 0);
 });
+
+test('Reihenfolge: Kategorien und Gewohnheiten verschieben, sync-sicher', () => {
+  let s = M.emptyState();
+  for (const [id, n] of [['a', 1], ['b', 2], ['c', 3], ['d', 4]]) s = M.addHabit(s, { id, name: id, categoryId: 'health' }, n);
+  const ids = (st) => M.activeHabits(st).map((h) => h.id);
+  // d nach ganz oben: nur d ändert sich
+  const before = s;
+  s = M.moveItem(s, 'habits', ['d', 'a', 'b', 'c'], 'd', 10);
+  assert.deepEqual(ids(s), ['d', 'a', 'b', 'c']);
+  for (const id of ['a', 'b', 'c']) assert.equal(s.habits[id], before.habits[id], `${id} unverändert`);
+  // a zwischen b und c
+  s = M.moveItem(s, 'habits', ['d', 'b', 'a', 'c'], 'a', 11);
+  assert.deepEqual(ids(s), ['d', 'b', 'a', 'c']);
+  // b ans Ende
+  s = M.moveItem(s, 'habits', ['d', 'a', 'c', 'b'], 'b', 12);
+  assert.deepEqual(ids(s), ['d', 'a', 'c', 'b']);
+  // Viele Verschiebungen auf engem Raum: irgendwann wird neu nummeriert, Reihenfolge stimmt trotzdem
+  for (let k = 0; k < 80; k++) {
+    const cur = ids(s);
+    const want = k % 2 ? ['d', 'c', 'a', 'b'] : ['d', 'a', 'c', 'b'];
+    const moved = cur[1] === want[1] ? cur[2] : cur[1];
+    s = M.moveItem(s, 'habits', want, moved, 100 + k);
+    assert.deepEqual(ids(s), want);
+  }
+  // Gleiche Werte (z. B. nach gleichzeitigem Anlegen auf zwei Geräten)
+  let tie = M.emptyState();
+  tie = M.addHabit(tie, { id: 'x', name: 'x', categoryId: 'health' }, 1);
+  tie = M.addHabit(tie, { id: 'y', name: 'y', categoryId: 'health' }, 2);
+  tie = M.addHabit(tie, { id: 'z', name: 'z', categoryId: 'health' }, 3);
+  tie = { ...tie, habits: { ...tie.habits, y: { ...tie.habits.y, order: tie.habits.x.order } } };
+  tie = M.moveItem(tie, 'habits', ['x', 'z', 'y'], 'z', 9);
+  assert.deepEqual(M.activeHabits(tie).map((h) => h.id), ['x', 'z', 'y']);
+  // Kategorien
+  let c = M.emptyState();
+  c = M.moveItem(c, 'categories', ['other', ...M.activeCategories(c).map((x) => x.id).filter((id) => id !== 'other')], 'other', 5);
+  assert.equal(M.activeCategories(c)[0].id, 'other');
+  // Sync: Verschieben auf Gerät A, Umbenennen auf Gerät B – beides bleibt (verschiedene Einträge)
+  let base = M.emptyState();
+  for (const [id, n] of [['a', 1], ['b', 2]]) base = M.addHabit(base, { id, name: id, categoryId: 'health' }, n);
+  const A = M.moveItem(base, 'habits', ['b', 'a'], 'b', 20);
+  const B = M.updateHabit(base, 'a', { name: 'A neu' }, 21);
+  const AB = M.merge(A, B);
+  assert.deepEqual(M.activeHabits(AB).map((h) => h.name), ['b', 'A neu']);
+});

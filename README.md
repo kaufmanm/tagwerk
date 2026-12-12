@@ -11,6 +11,7 @@ Einfacher Gewohnheits-Tracker als Web-App: läuft in jedem aktuellen Browser, l�
   - *Anzahl*: pro Tag mit Tippen hochzählen bis zum Ziel (z. B. 5 Früchte & Gemüse)
   - *Teilziele*: mit „+“ Teilschritte als Zeilen festhalten, Kästchen = Gesamtziel erreicht (z. B. 100 g Protein)
 - **Klare Kategorien** mit Farbe und Emoji; eigene anlegen, umbenennen, löschen
+- **Reihenfolge frei wählbar:** Kategorien und Gewohnheiten am Griff ≡ verschieben (Heute → „Reihenfolge ändern“ oder in der Kategorienliste)
 - **Abhaken und Rückgängig**: Tippen hakt ab, nochmal tippen entfernt den Haken; jede Änderung (auch Löschen) lässt sich per „Rückgängig“ zurücknehmen
 - **Letzte 7 Tage** auf dem Startbildschirm, Monatskalender pro Gewohnheit zum Nachtragen, Serien und Gesamtzahl
 - **Daten lokal** im Browser, **Export/Import** als JSON-Datei, optional **Sync über Dropbox**

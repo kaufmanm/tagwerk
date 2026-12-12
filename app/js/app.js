@@ -8,7 +8,7 @@ import { privacySections } from './privacy.js';
 import { bestStreak, currentStreak } from './stats.js';
 import { commit, getState, hasNewerData, loadState, onPersistError, subscribe } from './store.js';
 import { hasPendingSync, onSyncStatus, scheduleSync, syncNow, syncStatus } from './sync.js';
-import { button, confirmDialog, h, icon, iconButton, toast, vibrate } from './ui.js';
+import { button, confirmDialog, h, icon, iconButton, sortable, toast, vibrate } from './ui.js';
 
 const root = document.getElementById('app');
 
@@ -52,6 +52,7 @@ const ui = {
   habitDraft: null, // Formular „Gewohnheit“ merken, während eine neue Kategorie angelegt wird
   subgoalEdit: null, // { hid, day, sid, text } – Teilziel, das gerade getippt wird
   updateReady: false, // neue App-Version ist aktiv, Neuladen zeigt sie
+  sorting: false, // Heute: Reihenfolge-Modus
 };
 
 const TYPE_ICONS = { todo: 'circle', avoid: 'ban', count: 'hash', subgoals: 'list' };
@@ -91,6 +92,7 @@ function route(nav) {
     current = { path, route: r, params: m.slice(1), query };
     ui.suppressRefresh = false;
     ui.subgoalEdit = null;
+    ui.sorting = false;
     draw();
     scrollTo(0, nav === 'pop' ? scrollMemory.get(path) ?? 0 : 0);
     if (nav !== 'initial') root.querySelector('h1')?.focus({ preventScroll: true });
@@ -184,6 +186,7 @@ function TodayView() {
   if (ui.day > today || ui.day < addDays(today, -6)) ui.day = today;
   const day = ui.day;
   const habits = M.activeHabits(s);
+  if (ui.sorting && habits.length) return sortView(s, habits);
   const done = habits.filter((x) => M.isDone(s, x, day)).length;
 
   const title = day === today ? t('today') : day === addDays(today, -1) ? t('yesterday') : weekdayLong(day);
@@ -224,7 +227,98 @@ function TodayView() {
     weekStrip(s, habits),
     installHint(),
     habits.length ? [progressCard(done, habits.length), sections] : emptyState(),
+    habits.length > 1
+      ? h(
+          'div',
+          { class: 'sort-entry' },
+          button(t('sortOrder'), () => {
+            ui.sorting = true;
+            draw();
+            scrollTo(0, 0);
+          }, 'secondary', 'grip', { k: 'sort' }),
+        )
+      : null,
     h('p', { class: 'footnote' }, syncStatus().connected ? t('syncedFooter') : t('localOnly')),
+  );
+}
+
+// ---------- Reihenfolge ändern ----------
+
+function gripButton(name, k, cls) {
+  const label = t('moveItem', { name });
+  return h('button', { type: 'button', class: `grip ${cls}`, 'aria-label': label, title: label, 'aria-keyshortcuts': 'ArrowUp ArrowDown', 'data-k': k }, icon('grip'));
+}
+
+/** Verschiebt in der angezeigten Liste `ids` den Eintrag von Position `from` nach `to`. */
+function moveInList(kind, ids, from, to) {
+  const next = [...ids];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  commit((s) => M.moveItem(s, kind, next, moved));
+  vibrate(8);
+}
+
+// Während des Ziehens nicht neu zeichnen (z. B. durch Sync), danach mit dem neuen Stand.
+const dragHooks = {
+  onStart: () => {
+    ui.suppressRefresh = true;
+  },
+  onEnd: () => {
+    ui.suppressRefresh = false;
+    draw();
+  },
+};
+
+function sortView(s, habits) {
+  const cats = M.activeCategories(s).filter((c) => habits.some((x) => M.categoryOf(s, x).id === c.id));
+  const groups = h(
+    'div',
+    { class: 'groups' },
+    cats.map((c) => {
+      const list = habits.filter((x) => M.categoryOf(s, x).id === c.id);
+      const name = categoryName(c);
+      const rows = h(
+        'div',
+        { class: 'card list' },
+        list.map((x) =>
+          h(
+            'div',
+            { class: 'row sort-row' },
+            h('span', { class: 'type-dot', 'aria-hidden': 'true' }, icon(TYPE_ICONS[M.habitType(x)])),
+            h('span', { class: 'row-title' }, x.name),
+            gripButton(x.name, `griph-${x.id}`, 'row-grip'),
+          ),
+        ),
+      );
+      sortable(rows, { items: '.row', handle: '.row-grip', onMove: (from, to) => moveInList('habits', list.map((x) => x.id), from, to), ...dragHooks });
+      return h(
+        'section',
+        { class: 'group', style: { '--c': c.color } },
+        h(
+          'h2',
+          { class: 'group-title' },
+          h('span', { class: 'emoji', 'aria-hidden': 'true' }, c.icon),
+          h('span', {}, name),
+          gripButton(name, `gripc-${c.id}`, 'group-grip'),
+        ),
+        rows,
+      );
+    }),
+  );
+  sortable(groups, { items: 'section.group', handle: '.group-grip', onMove: (from, to) => moveInList('categories', cats.map((c) => c.id), from, to), ...dragHooks });
+
+  return h(
+    'div',
+    { class: 'view sorting' },
+    topbar({
+      title: t('sortTitle'),
+      right: h('button', { type: 'button', class: 'text-btn strong', 'data-k': 'sort-done', onclick: () => {
+        ui.sorting = false;
+        draw();
+      } }, t('done')),
+    }),
+    h('p', { class: 'group-hint sort-hint' }, t('sortHint')),
+    groups,
   );
 }
 
@@ -815,18 +909,11 @@ function HabitFormView([id], query) {
 function CategoriesView() {
   const s = getState();
   const habits = M.activeHabits(s);
-  return h(
-    'div',
-    { class: 'view' },
-    topbar({
-      left: backButton('/'),
-      title: t('categories'),
-      right: iconButton('plus', t('newCategory'), () => go('/category/new'), { k: 'add' }),
-    }),
-    h(
+  const cats = M.activeCategories(s);
+  const listEl = h(
       'div',
       { class: 'card list spaced' },
-      M.activeCategories(s).map((c) => {
+      cats.map((c) => {
         const n = habits.filter((x) => M.categoryOf(s, x).id === c.id).length;
         const name = categoryName(c);
         return h(
@@ -845,9 +932,20 @@ function CategoriesView() {
                 { type: 'button', class: 'row-more danger', 'aria-label': t('deleteCategoryNamed', { name }), title: t('deleteCategoryNamed', { name }), 'data-k': `del-${c.id}`, onclick: () => deleteCategoryWithUndo(c.id) },
                 icon('trash'),
               ),
+          gripButton(name, `grip-${c.id}`, 'row-grip'),
         );
       }),
-    ),
+    );
+  sortable(listEl, { items: '.row', handle: '.row-grip', onMove: (from, to) => moveInList('categories', cats.map((c) => c.id), from, to), ...dragHooks });
+  return h(
+    'div',
+    { class: 'view' },
+    topbar({
+      left: backButton('/'),
+      title: t('categories'),
+      right: iconButton('plus', t('newCategory'), () => go('/category/new'), { k: 'add' }),
+    }),
+    listEl,
     h('p', { class: 'group-hint' }, t('categoriesHint', { other: categoryName(s.categories[M.OTHER_ID]) })),
     h('div', { class: 'form-actions' }, button(t('newCategory'), () => go('/category/new'), 'secondary', 'plus', { k: 'add-bottom' })),
   );

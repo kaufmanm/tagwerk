@@ -532,6 +532,35 @@ export function restoreCategory(s, id, moved, t = stamp()) {
   return next;
 }
 
+// ---------- Reihenfolge ----------
+
+/**
+ * Verschiebt einen Eintrag (`kind`: 'categories' | 'habits') an seine Stelle in `orderedIds`,
+ * der gewünschten Reihenfolge der angezeigten Liste. Nur der verschobene Eintrag bekommt einen
+ * neuen Wert (zwischen seinen Nachbarn) – so kollidiert der Sync nicht mit Änderungen an anderen.
+ * Nur wenn kein Platz mehr ist (z. B. gleiche Werte), wird die ganze Liste neu nummeriert.
+ */
+export function moveItem(s, kind, orderedIds, movedId, t = stamp()) {
+  const map = s[kind];
+  const i = orderedIds.indexOf(movedId);
+  if (!map?.[movedId] || i < 0) return s;
+  const prev = map[orderedIds[i - 1]];
+  const next = map[orderedIds[i + 1]];
+  let order;
+  if (prev && next) order = (prev.order + next.order) / 2;
+  else if (prev) order = prev.order + 1;
+  else if (next) order = next.order - 1;
+  else return s;
+  const fits = (!prev || order > prev.order) && (!next || order < next.order);
+  if (fits) return { ...s, [kind]: { ...map, [movedId]: { ...map[movedId], order, t } } };
+  const base = Math.min(...orderedIds.map((id) => map[id]?.order ?? 0));
+  const out = { ...map };
+  orderedIds.forEach((id, k) => {
+    if (out[id] && out[id].order !== base + k) out[id] = { ...out[id], order: base + k, t };
+  });
+  return { ...s, [kind]: out };
+}
+
 // ---------- Abfragen für die Oberfläche ----------
 
 const byOrder = (a, b) =>
