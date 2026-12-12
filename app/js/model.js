@@ -6,12 +6,25 @@
 // `resetAt` markiert "Alle Daten löschen": Einträge, die älter sind, fallen weg.
 //
 // Haken: checks[habitId][tag] = +t (abgehakt) oder -t (Haken entfernt).
+// Zähler: counts[habitId][tag] = { n, t }.
+// Teilziele: subgoals[habitId][tag][id] = { text, at, t, deleted? } (at = Reihenfolge).
+//
+// Ziel-Typen einer Gewohnheit (habit.type):
+//   todo     – leeres Kästchen, abhaken = erledigt
+//   avoid    – ab dem Anlegen täglich abgehakt; Haken entfernen = nicht eingehalten
+//   count    – pro Tag hochzählen bis habit.target
+//   subgoals – Teilziele als Textzeilen festhalten, Haken = Gesamtziel erreicht
 
 export const FORMAT = 'tagwerk';
-export const FORMAT_VERSION = 2;
+export const FORMAT_VERSION = 3;
+const READABLE_VERSIONS = new Set([2, 3]);
 export const OTHER_ID = 'other';
 export const MAX_HABIT_NAME = 80;
 export const MAX_CATEGORY_NAME = 40;
+export const MAX_SUBGOAL_TEXT = 120;
+export const HABIT_TYPES = ['todo', 'avoid', 'count', 'subgoals'];
+export const MAX_TARGET = 999;
+export const MAX_COUNT = 9999;
 
 export const CATEGORY_COLORS = [
   '#E5484D', '#F76B15', '#D4A20B', '#30A46C', '#12A594', '#0090FF',
@@ -76,6 +89,21 @@ export function canonical(value) {
   return JSON.stringify(value);
 }
 
+const clampInt = (v, min, max, fallback) =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : fallback;
+
+const pad2 = (n) => String(n).padStart(2, '0');
+/** Lokaler Kalendertag eines Zeitstempels als "YYYY-MM-DD". */
+export function dayOfStamp(ms) {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+function nextDay(key) {
+  const [y, m, d] = key.split('-').map(Number);
+  return dayOfStamp(new Date(y, m - 1, d + 1, 12).getTime());
+}
+
 const nextOrder = (map) => Object.values(map).reduce((max, x) => Math.max(max, x.order ?? 0), -1) + 1;
 const withCategory = (s, c) => ({ ...s, categories: { ...s.categories, [c.id]: c } });
 const withHabit = (s, h) => ({ ...s, habits: { ...s.habits, [h.id]: h } });
@@ -91,6 +119,8 @@ export function emptyState(resetAt = 0) {
     categories: {},
     habits: {},
     checks: {},
+    counts: {},
+    subgoals: {},
   });
 }
 
@@ -122,7 +152,7 @@ export function ensureDefaults(s) {
  */
 export function sanitize(raw) {
   if (!raw || typeof raw !== 'object' || raw.app !== FORMAT) throw new Error('not-tagwerk');
-  if (raw.version !== FORMAT_VERSION) throw new Error('unsupported-version');
+  if (!READABLE_VERSIONS.has(raw.version)) throw new Error('unsupported-version');
   const num = (v, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
   const entries = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v) : []);
 
@@ -156,8 +186,10 @@ export function sanitize(raw) {
       categoryId: typeof h.categoryId === 'string' && ID_RE.test(h.categoryId) ? h.categoryId : OTHER_ID,
       createdAt: num(h.createdAt, t),
       order: num(h.order),
+      type: HABIT_TYPES.includes(h.type) ? h.type : 'todo',
       t,
     };
+    if (item.type === 'count') item.target = clampInt(h.target, 1, MAX_TARGET, 1);
     if (h.deleted === true) item.deleted = true;
     habits[id] = item;
   }
@@ -172,6 +204,37 @@ export function sanitize(raw) {
     if (Object.keys(clean).length) checks[hid] = clean;
   }
 
+  const counts = {};
+  for (const [hid, days] of entries(raw.counts)) {
+    if (!ID_RE.test(hid)) continue;
+    const clean = {};
+    for (const [day, v] of entries(days)) {
+      if (!DAY_RE.test(day) || !v || typeof v !== 'object') continue;
+      clean[day] = { n: clampInt(v.n, 0, MAX_COUNT, 0), t: num(v.t) };
+    }
+    if (Object.keys(clean).length) counts[hid] = clean;
+  }
+
+  const subgoals = {};
+  for (const [hid, days] of entries(raw.subgoals)) {
+    if (!ID_RE.test(hid)) continue;
+    const cleanDays = {};
+    for (const [day, list] of entries(days)) {
+      if (!DAY_RE.test(day)) continue;
+      const cleanList = {};
+      for (const [sid, g] of entries(list)) {
+        if (!ID_RE.test(sid) || !g || typeof g !== 'object') continue;
+        const text = cleanName(g.text, MAX_SUBGOAL_TEXT);
+        const t = num(g.t);
+        const item = { id: sid, text, at: num(g.at, t), t };
+        if (g.deleted === true || !text) item.deleted = true;
+        cleanList[sid] = item;
+      }
+      if (Object.keys(cleanList).length) cleanDays[day] = cleanList;
+    }
+    if (Object.keys(cleanDays).length) subgoals[hid] = cleanDays;
+  }
+
   return ensureDefaults({
     app: FORMAT,
     version: FORMAT_VERSION,
@@ -179,6 +242,8 @@ export function sanitize(raw) {
     categories,
     habits,
     checks,
+    counts,
+    subgoals,
   });
 }
 
@@ -209,20 +274,41 @@ function mergeMap(a, b, resetAt) {
   return out;
 }
 
+const keysOf = (x, y) => new Set([...Object.keys(x || {}), ...Object.keys(y || {})]);
+
 /** Kommutativ, assoziativ und idempotent: Reihenfolge und Wiederholung spielen keine Rolle. */
 export function merge(a, b) {
   const resetAt = Math.max(a.resetAt || 0, b.resetAt || 0);
   const checks = {};
-  for (const hid of new Set([...Object.keys(a.checks), ...Object.keys(b.checks)])) {
-    const x = a.checks[hid] || {};
-    const y = b.checks[hid] || {};
+  for (const hid of keysOf(a.checks, b.checks)) {
+    const x = a.checks?.[hid] || {};
+    const y = b.checks?.[hid] || {};
     const days = {};
-    for (const day of new Set([...Object.keys(x), ...Object.keys(y)])) {
+    for (const day of keysOf(x, y)) {
       const v = pickCheck(x[day], y[day]);
       if (v !== undefined && Math.abs(v) >= resetAt) days[day] = v;
     }
     if (Object.keys(days).length) checks[hid] = days;
   }
+
+  const counts = {};
+  for (const hid of keysOf(a.counts, b.counts)) {
+    const days = mergeMap(a.counts?.[hid] || {}, b.counts?.[hid] || {}, resetAt);
+    if (Object.keys(days).length) counts[hid] = days;
+  }
+
+  const subgoals = {};
+  for (const hid of keysOf(a.subgoals, b.subgoals)) {
+    const x = a.subgoals?.[hid] || {};
+    const y = b.subgoals?.[hid] || {};
+    const days = {};
+    for (const day of keysOf(x, y)) {
+      const list = mergeMap(x[day] || {}, y[day] || {}, resetAt);
+      if (Object.keys(list).length) days[day] = list;
+    }
+    if (Object.keys(days).length) subgoals[hid] = days;
+  }
+
   return ensureDefaults({
     app: FORMAT,
     version: FORMAT_VERSION,
@@ -230,25 +316,25 @@ export function merge(a, b) {
     categories: mergeMap(a.categories, b.categories, resetAt),
     habits: mergeMap(a.habits, b.habits, resetAt),
     checks,
+    counts,
+    subgoals,
   });
 }
 
 /** Import „Ersetzen“: alle bisherigen Daten (auch auf verbundenen Geräten) werden verdrängt. */
 export function importReplace(data, t = stamp()) {
-  const restamp = (map) => Object.fromEntries(Object.entries(map).map(([k, v]) => [k, { ...v, t }]));
-  const checks = Object.fromEntries(
-    Object.entries(data.checks).map(([hid, days]) => [
-      hid,
-      Object.fromEntries(Object.entries(days).map(([day, v]) => [day, v > 0 ? t : -t])),
-    ]),
-  );
+  const restamp = (map) => Object.fromEntries(Object.entries(map || {}).map(([k, v]) => [k, { ...v, t }]));
+  const perHabit = (map, fn) => Object.fromEntries(Object.entries(map || {}).map(([hid, days]) => [hid, fn(days)]));
+  const perDay = (days, fn) => Object.fromEntries(Object.entries(days).map(([day, v]) => [day, fn(v)]));
   return ensureDefaults({
     app: FORMAT,
     version: FORMAT_VERSION,
     resetAt: t,
     categories: restamp(data.categories),
     habits: restamp(data.habits),
-    checks,
+    checks: perHabit(data.checks, (days) => perDay(days, (v) => (v > 0 ? t : -t))),
+    counts: perHabit(data.counts, (days) => restamp(days)),
+    subgoals: perHabit(data.subgoals, (days) => perDay(days, (list) => restamp(list))),
   });
 }
 
@@ -258,25 +344,36 @@ export function resetAll(t = stamp()) {
 
 // ---------- Gewohnheiten ----------
 
-export function addHabit(s, { id = newId(), name, categoryId }, t = stamp()) {
-  return withHabit(s, {
+function withType(habit, type, target) {
+  const next = { ...habit, type: HABIT_TYPES.includes(type) ? type : 'todo' };
+  if (next.type === 'count') next.target = clampInt(target ?? habit.target, 1, MAX_TARGET, 1);
+  else delete next.target;
+  return next;
+}
+
+export function addHabit(s, { id = newId(), name, categoryId, type = 'todo', target }, t = stamp()) {
+  const habit = {
     id,
     name: cleanName(name, MAX_HABIT_NAME),
     categoryId,
     createdAt: t,
     order: nextOrder(s.habits),
     t,
-  });
+  };
+  return withHabit(s, withType(habit, type, target));
 }
 
 export function updateHabit(s, id, patch, t = stamp()) {
   const h = s.habits[id];
   if (!h) return s;
-  const next = { ...h, t };
+  let next = { ...h, t };
   if (patch.name !== undefined) next.name = cleanName(patch.name, MAX_HABIT_NAME) || h.name;
   if (patch.categoryId !== undefined) next.categoryId = patch.categoryId;
+  if (patch.type !== undefined || patch.target !== undefined) next = withType(next, patch.type ?? habitType(h), patch.target);
   return withHabit(s, next);
 }
+
+export const habitType = (habit) => habit?.type ?? 'todo';
 
 export function setHabitDeleted(s, id, deleted, t = stamp()) {
   const h = s.habits[id];
@@ -298,6 +395,89 @@ export function checkedDays(s, habitId) {
   const set = new Set();
   for (const [day, v] of Object.entries(s.checks[habitId] || {})) if (v > 0) set.add(day);
   return set;
+}
+
+/** Erster Tag, ab dem eine „Vermeiden“-Gewohnheit automatisch als eingehalten gilt. */
+export const startDay = (habit) => dayOfStamp(habit.createdAt ?? habit.t ?? 0);
+
+export function getCount(s, habitId, day) {
+  return s.counts?.[habitId]?.[day]?.n ?? 0;
+}
+
+export function setCount(s, habitId, day, n, t = stamp()) {
+  const counts = s.counts || {};
+  const days = { ...(counts[habitId] || {}), [day]: { n: clampInt(n, 0, MAX_COUNT, 0), t } };
+  return { ...s, counts: { ...counts, [habitId]: days } };
+}
+
+/** Ist das Tagesziel erreicht? Berücksichtigt den Ziel-Typ der Gewohnheit. */
+export function isDone(s, habit, day) {
+  switch (habitType(habit)) {
+    case 'avoid': {
+      const v = s.checks[habit.id]?.[day];
+      return v === undefined ? day >= startDay(habit) : v > 0;
+    }
+    case 'count':
+      return getCount(s, habit.id, day) >= (habit.target ?? 1);
+    default:
+      return isChecked(s, habit.id, day);
+  }
+}
+
+/** Alle Tage bis einschließlich `today`, an denen das Ziel erreicht war (für Serien und Statistik). */
+export function doneDays(s, habit, today) {
+  const set = new Set();
+  const type = habitType(habit);
+  if (type === 'count') {
+    for (const [day, v] of Object.entries(s.counts?.[habit.id] || {})) {
+      if (day <= today && v.n >= (habit.target ?? 1)) set.add(day);
+    }
+    return set;
+  }
+  for (const [day, v] of Object.entries(s.checks[habit.id] || {})) if (v > 0 && day <= today) set.add(day);
+  if (type === 'avoid') {
+    const marks = s.checks[habit.id] || {};
+    let day = startDay(habit);
+    for (let i = 0; day <= today && i < 40000; i++, day = nextDay(day)) {
+      if (!(marks[day] < 0)) set.add(day);
+    }
+  }
+  return set;
+}
+
+// ---------- Teilziele ----------
+
+export function daySubgoals(s, habitId, day) {
+  return Object.values(s.subgoals?.[habitId]?.[day] || {})
+    .filter((g) => !g.deleted)
+    .sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+}
+
+function withSubgoal(s, habitId, day, item) {
+  const all = s.subgoals || {};
+  const days = all[habitId] || {};
+  const list = { ...(days[day] || {}), [item.id]: item };
+  return { ...s, subgoals: { ...all, [habitId]: { ...days, [day]: list } } };
+}
+
+export function addSubgoal(s, habitId, day, { id = newId(), text }, t = stamp()) {
+  const clean = cleanName(text, MAX_SUBGOAL_TEXT);
+  if (!clean) return s;
+  return withSubgoal(s, habitId, day, { id, text: clean, at: t, t });
+}
+
+export function updateSubgoal(s, habitId, day, id, text, t = stamp()) {
+  const g = s.subgoals?.[habitId]?.[day]?.[id];
+  const clean = cleanName(text, MAX_SUBGOAL_TEXT);
+  if (!g || !clean) return s;
+  return withSubgoal(s, habitId, day, { ...withoutDeleted(g), text: clean, t });
+}
+
+export function setSubgoalDeleted(s, habitId, day, id, deleted, t = stamp()) {
+  const g = s.subgoals?.[habitId]?.[day]?.[id];
+  if (!g) return s;
+  const base = withoutDeleted(g);
+  return withSubgoal(s, habitId, day, deleted ? { ...base, deleted: true, t } : { ...base, t });
 }
 
 // ---------- Kategorien ----------

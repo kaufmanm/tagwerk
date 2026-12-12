@@ -1,0 +1,128 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as M from '../app/js/model.js';
+import { currentStreak } from '../app/js/stats.js';
+
+const C = M.canonical;
+const same = (a, b) => assert.equal(C(a), C(b));
+const at = (day, hour = 12) => new Date(`${day}T${String(hour).padStart(2, '0')}:00:00`).getTime();
+
+test('To-do: wie bisher, Standard-Typ', () => {
+  let s = M.addHabit(M.emptyState(), { id: 'h', name: 'Zahnseide', categoryId: 'health' }, at('2026-12-01'));
+  assert.equal(M.habitType(s.habits.h), 'todo');
+  assert.equal(M.isDone(s, s.habits.h, '2026-12-02'), false);
+  s = M.setCheck(s, 'h', '2026-12-02', true, at('2026-12-02'));
+  assert.equal(M.isDone(s, s.habits.h, '2026-12-02'), true);
+});
+
+test('Not-to-do: ab dem Anlegen abgehakt, Haken entfernen = nicht eingehalten', () => {
+  const created = at('2026-12-01', 9);
+  let s = M.addHabit(M.emptyState(), { id: 'h', name: 'Kein rotes Fleisch', categoryId: 'nutrition', type: 'avoid' }, created);
+  const habit = () => s.habits.h;
+  assert.equal(M.isDone(s, habit(), '2026-11-30'), false, 'vor dem Anlegen nicht automatisch');
+  assert.equal(M.isDone(s, habit(), '2026-12-01'), true);
+  assert.equal(M.isDone(s, habit(), '2026-12-05'), true);
+  s = M.setCheck(s, 'h', '2026-12-03', false, created + 10);
+  assert.equal(M.isDone(s, habit(), '2026-12-03'), false);
+  const days = M.doneDays(s, habit(), '2026-12-05');
+  assert.deepEqual([...days].sort(), ['2026-12-01', '2026-12-02', '2026-12-04', '2026-12-05']);
+  assert.equal(currentStreak(days, '2026-12-05'), 2);
+  s = M.setCheck(s, 'h', '2026-12-03', true, created + 20);
+  assert.equal(currentStreak(M.doneDays(s, habit(), '2026-12-05'), '2026-12-05'), 5);
+});
+
+test('Anzahl: hochzählen bis zum Ziel, darüber hinaus erlaubt', () => {
+  let s = M.addHabit(M.emptyState(), { id: 'h', name: 'Früchte & Gemüse', categoryId: 'nutrition', type: 'count', target: 5 }, 1);
+  assert.equal(s.habits.h.target, 5);
+  const d = '2026-12-02';
+  for (let i = 1; i <= 4; i++) s = M.setCount(s, 'h', d, M.getCount(s, 'h', d) + 1, 10 + i);
+  assert.equal(M.getCount(s, 'h', d), 4);
+  assert.equal(M.isDone(s, s.habits.h, d), false);
+  s = M.setCount(s, 'h', d, 5, 20);
+  assert.equal(M.isDone(s, s.habits.h, d), true);
+  s = M.setCount(s, 'h', d, 6, 21);
+  assert.equal(M.isDone(s, s.habits.h, d), true);
+  s = M.setCount(s, 'h', d, -3, 22);
+  assert.equal(M.getCount(s, 'h', d), 0);
+  s = M.setCount(s, 'h', '2026-12-03', 5, 23);
+  assert.deepEqual([...M.doneDays(s, s.habits.h, '2026-12-05')], ['2026-12-03']);
+  // Ziel ändern wirkt auf die Auswertung
+  s = M.updateHabit(s, 'h', { target: 3 }, 30);
+  assert.equal(s.habits.h.target, 3);
+  assert.equal(M.isDone(s, s.habits.h, '2026-12-03'), true);
+  // Typ wechseln entfernt das Ziel
+  s = M.updateHabit(s, 'h', { type: 'todo' }, 31);
+  assert.equal('target' in s.habits.h, false);
+  s = M.updateHabit(s, 'h', { type: 'count' }, 32);
+  assert.equal(s.habits.h.target, 1);
+});
+
+test('Teilziele: Zeilen hinzufügen, ändern, löschen, Gesamtziel abhaken', () => {
+  let s = M.addHabit(M.emptyState(), { id: 'h', name: '100 g Protein', categoryId: 'nutrition', type: 'subgoals' }, 1);
+  const d = '2026-12-02';
+  s = M.addSubgoal(s, 'h', d, { id: 'a', text: ' Frühstück  25 g ' }, 10);
+  s = M.addSubgoal(s, 'h', d, { id: 'b', text: 'Mittag 40 g' }, 11);
+  s = M.addSubgoal(s, 'h', d, { id: 'c', text: '   ' }, 12);
+  assert.deepEqual(M.daySubgoals(s, 'h', d).map((g) => g.text), ['Frühstück 25 g', 'Mittag 40 g']);
+  s = M.updateSubgoal(s, 'h', d, 'a', 'Frühstück 30 g', 13);
+  s = M.setSubgoalDeleted(s, 'h', d, 'b', true, 14);
+  assert.deepEqual(M.daySubgoals(s, 'h', d).map((g) => g.text), ['Frühstück 30 g']);
+  s = M.setSubgoalDeleted(s, 'h', d, 'b', false, 15);
+  assert.deepEqual(M.daySubgoals(s, 'h', d).map((g) => g.id), ['a', 'b'], 'Reihenfolge bleibt');
+  assert.equal(M.isDone(s, s.habits.h, d), false, 'Teilziele allein erfüllen das Ziel nicht');
+  s = M.setCheck(s, 'h', d, true, 16);
+  assert.equal(M.isDone(s, s.habits.h, d), true);
+});
+
+test('Sync: Zähler und Teilziele werden pro Eintrag zusammengeführt', () => {
+  let base = M.addHabit(M.emptyState(), { id: 'h', name: 'P', categoryId: 'nutrition', type: 'subgoals' }, 1);
+  base = M.addHabit(base, { id: 'k', name: 'K', categoryId: 'nutrition', type: 'count', target: 5 }, 2);
+  const d = '2026-12-02';
+  let phone = M.addSubgoal(base, 'h', d, { id: 'p1', text: 'Handy' }, 10);
+  phone = M.setCount(phone, 'k', d, 2, 11);
+  let laptop = M.addSubgoal(base, 'h', d, { id: 'l1', text: 'Laptop' }, 12);
+  laptop = M.setCount(laptop, 'k', d, 3, 13);
+  laptop = M.setSubgoalDeleted(M.merge(laptop, phone), 'h', d, 'p1', true, 14);
+  const ab = M.merge(phone, laptop);
+  same(ab, M.merge(laptop, phone));
+  same(M.merge(ab, ab), ab);
+  assert.deepEqual(M.daySubgoals(ab, 'h', d).map((g) => g.text), ['Laptop']);
+  assert.equal(M.getCount(ab, 'k', d), 3, 'neuerer Zähler gewinnt');
+});
+
+test('sanitize: liest Version 2, prüft neue Felder, Import „Ersetzen“ übernimmt alles', () => {
+  const v2 = {
+    app: 'tagwerk',
+    version: 2,
+    resetAt: 0,
+    categories: {},
+    habits: { h: { name: 'Alt', categoryId: 'health', t: 1 } },
+    checks: { h: { '2026-12-01': 5 } },
+  };
+  const up = M.sanitize(v2);
+  assert.equal(up.version, M.FORMAT_VERSION);
+  assert.equal(M.habitType(up.habits.h), 'todo');
+  assert.deepEqual(up.counts, {});
+  assert.deepEqual(up.subgoals, {});
+
+  const dirty = {
+    ...v2,
+    version: 3,
+    habits: { h: { name: 'X', t: 1, type: 'count', target: 1e9 }, j: { name: 'Y', t: 1, type: 'magic', target: 5 } },
+    counts: { h: { '2026-12-01': { n: -4, t: 3 }, nope: { n: 1, t: 1 } }, 'x y': {} },
+    subgoals: { h: { '2026-12-01': { a: { text: 'ok', t: 2 }, 'b c': { text: 'x', t: 2 }, e: { text: '', t: 2 } } } },
+  };
+  const clean = M.sanitize(dirty);
+  assert.equal(clean.habits.h.target, M.MAX_TARGET);
+  assert.equal(clean.habits.j.type, 'todo');
+  assert.equal('target' in clean.habits.j, false);
+  assert.deepEqual(clean.counts, { h: { '2026-12-01': { n: 0, t: 3 } } });
+  assert.deepEqual(Object.keys(clean.subgoals.h['2026-12-01']).sort(), ['a', 'e']);
+  assert.equal(clean.subgoals.h['2026-12-01'].e.deleted, true);
+  same(M.sanitize(JSON.parse(JSON.stringify(clean))), clean);
+
+  const replaced = M.importReplace(clean, 1000);
+  assert.equal(replaced.counts.h['2026-12-01'].t, 1000);
+  assert.equal(replaced.subgoals.h['2026-12-01'].a.t, 1000);
+  assert.throws(() => M.sanitize({ ...v2, version: 4 }));
+});

@@ -5,6 +5,11 @@ Einfacher Gewohnheits-Tracker als Web-App: läuft in jedem aktuellen Browser, l�
 **Direkt nutzen:** https://kaufmanm.github.io/tagwerk/
 
 - **Kein Limit** bei der Anzahl der Gewohnheiten
+- **Vier Ziel-Typen** pro Gewohnheit:
+  - *To-do*: leeres Kästchen zum Abhaken (z. B. Zahnseide)
+  - *Not-to-do*: ist jeden Tag abgehakt, Haken entfernen = nicht eingehalten (z. B. kein rotes Fleisch)
+  - *Anzahl*: pro Tag mit Tippen hochzählen bis zum Ziel (z. B. 5 Früchte & Gemüse)
+  - *Teilziele*: mit „+“ Teilschritte als Zeilen festhalten, Kästchen = Gesamtziel erreicht (z. B. 100 g Protein)
 - **Klare Kategorien** mit Farbe und Emoji; eigene anlegen, umbenennen, löschen
 - **Abhaken und Rückgängig**: Tippen hakt ab, nochmal tippen entfernt den Haken; jede Änderung (auch Löschen) lässt sich per „Rückgängig“ zurücknehmen
 - **Letzte 7 Tage** auf dem Startbildschirm, Monatskalender pro Gewohnheit zum Nachtragen, Serien und Gesamtzahl

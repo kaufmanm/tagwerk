@@ -493,8 +493,133 @@ h1:focus {
   color: var(--muted);
 }
 
-.habit.pop .check {
+.habit.pop .check,
+.habit.pop .counter {
   animation: pop 0.28s ease;
+}
+
+/* Not-to-do: abgehakt heisst „eingehalten“, nicht „fertig“ – deshalb nicht durchstreichen. */
+.habit.type-avoid.on .row-title {
+  text-decoration: none;
+  color: inherit;
+}
+
+/* Anzahl: Ring zeigt den Fortschritt, innen die Zahl bzw. ein Haken. */
+.counter {
+  --p: 0;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 2.5px;
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--c, var(--accent)) calc(var(--p) * 1%),
+    color-mix(in srgb, var(--c, var(--accent)) 30%, var(--track)) 0
+  );
+}
+
+.counter-in {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: var(--card);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.counter-in .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.habit.on .counter-in {
+  background: var(--c, var(--accent));
+  color: var(--on-color);
+}
+
+.row-more.accent {
+  color: var(--c, var(--accent));
+}
+
+.row-more.accent .icon {
+  width: 22px;
+  height: 22px;
+}
+
+/* Teilziele unter einer Gewohnheit */
+.subs {
+  padding: 0 8px 8px 60px;
+}
+
+.sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+
+.sub-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--c, var(--accent));
+}
+
+.sub-text {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+.sub-del,
+.sub-save {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 40px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+}
+
+.sub-save {
+  color: var(--c, var(--accent));
+}
+
+.sub-del .icon,
+.sub-save .icon {
+  width: 18px;
+  height: 18px;
+}
+
+input[type='text'].sub-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 10px;
+}
+
+.list > .subs + .row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 58px;
+  right: 0;
+  border-top: 1px solid var(--border);
 }
 
 @keyframes pop {
@@ -635,6 +760,26 @@ h1:focus {
   font-weight: 600;
 }
 
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.type-chip {
+  background: var(--chip);
+  color: var(--text);
+}
+
+.type-chip .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.type-note {
+  margin: 10px 0 0;
+}
+
 .stats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -705,6 +850,11 @@ h1:focus {
 .cal-day.on {
   background: var(--c);
   color: var(--on-color);
+  font-weight: 600;
+}
+
+.cal-day.partial {
+  background: color-mix(in srgb, var(--c) 22%, transparent);
   font-weight: 600;
 }
 
@@ -833,6 +983,121 @@ input[type='text']:focus {
 .emoji-opt input:focus-visible + span {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* Ziel-Typ im Formular */
+[hidden] {
+  display: none !important;
+}
+
+.type-options {
+  display: grid;
+  gap: 8px;
+}
+
+.type-opt {
+  position: relative;
+}
+
+.type-opt input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.type-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  cursor: pointer;
+}
+
+.type-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--chip);
+  color: var(--accent);
+}
+
+.type-icon .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.type-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.type-hint {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.type-opt input:checked + .type-body {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--card));
+}
+
+.type-opt input:checked + .type-body .type-icon {
+  background: var(--accent);
+  color: var(--on-color);
+}
+
+.type-opt input:focus-visible + .type-body {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.target-field {
+  margin-top: 4px;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stepper .icon-btn {
+  border: 1.5px solid var(--border);
+  background: var(--card);
+}
+
+input.target-input {
+  width: 96px;
+  min-height: 50px;
+  padding: 10px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  font-size: max(16px, 1.125rem);
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+}
+
+input.target-input::-webkit-outer-spin-button,
+input.target-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input.target-input:focus {
+  outline: none;
+  border-color: var(--accent);
 }
 
 .chip-add {

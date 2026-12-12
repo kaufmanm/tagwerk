@@ -50,7 +50,10 @@ const ui = {
   installPrompt: null,
   suppressRefresh: false,
   habitDraft: null, // Formular „Gewohnheit“ merken, während eine neue Kategorie angelegt wird
+  subgoalEdit: null, // { hid, day, sid, text } – Teilziel, das gerade getippt wird
 };
+
+const TYPE_ICONS = { todo: 'circle', avoid: 'ban', count: 'hash', subgoals: 'list' };
 
 // ---------- Navigation (Hash-Routen, funktionieren auf GitHub Pages ohne Server-Konfiguration) ----------
 
@@ -86,6 +89,7 @@ function route(nav) {
     if (!m) continue;
     current = { path, route: r, params: m.slice(1), query };
     ui.suppressRefresh = false;
+    ui.subgoalEdit = null;
     draw();
     scrollTo(0, nav === 'pop' ? scrollMemory.get(path) ?? 0 : 0);
     if (nav !== 'initial') root.querySelector('h1')?.focus({ preventScroll: true });
@@ -179,7 +183,7 @@ function TodayView() {
   if (ui.day > today || ui.day < addDays(today, -6)) ui.day = today;
   const day = ui.day;
   const habits = M.activeHabits(s);
-  const done = habits.filter((x) => M.isChecked(s, x.id, day)).length;
+  const done = habits.filter((x) => M.isDone(s, x, day)).length;
 
   const title = day === today ? t('today') : day === addDays(today, -1) ? t('yesterday') : weekdayLong(day);
   const subtitle = day === today || day === addDays(today, -1) ? dateWithWeekday(day) : dayMonth(day);
@@ -195,7 +199,7 @@ function TodayView() {
   const sections = M.activeCategories(s).map((c) => {
     const list = habits.filter((x) => M.categoryOf(s, x).id === c.id);
     if (!list.length) return null;
-    const doneHere = list.filter((x) => M.isChecked(s, x.id, day)).length;
+    const doneHere = list.filter((x) => M.isDone(s, x, day)).length;
     return h(
       'section',
       { class: 'group', style: { '--c': c.color } },
@@ -206,7 +210,7 @@ function TodayView() {
         h('span', {}, categoryName(c)),
         h('span', { class: 'count' }, h('span', { 'aria-hidden': 'true' }, `${doneHere}/${list.length}`), h('span', { class: 'sr-only' }, t('doneOf', { done: doneHere, total: list.length }))),
       ),
-      h('div', { class: 'card list' }, list.map((x) => habitRow(s, x, day))),
+      h('div', { class: 'card list' }, list.map((x) => [habitRow(s, x, day), M.habitType(x) === 'subgoals' ? subgoalList(s, x, day) : null])),
     );
   });
 
@@ -227,7 +231,7 @@ function weekStrip(s, habits) {
     'div',
     { class: 'week', role: 'group', 'aria-label': t('selectDay') },
     lastDays(ui.today, 7).map((d) => {
-      const done = habits.filter((x) => M.isChecked(s, x.id, d)).length;
+      const done = habits.filter((x) => M.isDone(s, x, d)).length;
       const pct = habits.length ? Math.round((done / habits.length) * 100) : 0;
       const selected = d === ui.day;
       const label = `${dateWithWeekday(d)}${habits.length ? `, ${t('doneOf', { done, total: habits.length })}` : ''}`;
@@ -265,32 +269,67 @@ function progressCard(done, total) {
   );
 }
 
+function streakText(streak) {
+  return streak > 0
+    ? h('span', {}, h('span', { 'aria-hidden': 'true' }, '🔥 '), h('span', { class: 'sr-only' }, `${t('currentStreak')}: `), tn('days', streak))
+    : null;
+}
+
+function counterRing(n, target, done) {
+  const pct = Math.min(100, Math.round((n / target) * 100));
+  return h('span', { class: 'counter', style: { '--p': pct }, 'aria-hidden': 'true' }, h('span', { class: 'counter-in' }, done ? icon('check') : String(n)));
+}
+
 function habitRow(s, x, day) {
-  const on = M.isChecked(s, x.id, day);
-  const streak = currentStreak(M.checkedDays(s, x.id), ui.today);
+  const type = M.habitType(x);
+  const done = M.isDone(s, x, day);
+  const streak = currentStreak(M.doneDays(s, x, ui.today), ui.today);
+  const n = type === 'count' ? M.getCount(s, x.id, day) : 0;
+  const target = x.target ?? 1;
+
+  const sub = [];
+  if (type === 'count') sub.push(h('span', {}, t('countOf', { n, target })));
+  const streakEl = streakText(streak);
+  if (streakEl) sub.push(streakEl);
+
+  const main =
+    type === 'count'
+      ? h(
+          'button',
+          {
+            type: 'button',
+            class: 'row-main',
+            'aria-label': t('countAdd', { name: x.name, n: n + 1, target }),
+            'data-k': `chk-${x.id}`,
+            onclick: () => changeCount(x, day, 1),
+          },
+          counterRing(n, target, done),
+          h('span', { class: 'row-text' }, h('span', { class: 'row-title' }, x.name), sub.length ? h('span', { class: 'row-sub' }, sub.flatMap((el, i) => (i ? [' · ', el] : [el]))) : null),
+        )
+      : h(
+          'button',
+          {
+            type: 'button',
+            class: 'row-main',
+            role: 'checkbox',
+            'aria-checked': String(done),
+            'data-k': `chk-${x.id}`,
+            onclick: () => toggleDone(x, day),
+          },
+          checkCircle(),
+          h('span', { class: 'row-text' }, h('span', { class: 'row-title' }, x.name), sub.length ? h('span', { class: 'row-sub' }, sub) : null),
+        );
+
   return h(
     'div',
-    { class: `row habit${on ? ' on' : ''}${ui.popId === `${x.id}|${day}` ? ' pop' : ''}` },
-    h(
-      'button',
-      {
-        type: 'button',
-        class: 'row-main',
-        role: 'checkbox',
-        'aria-checked': String(on),
-        'data-k': `chk-${x.id}`,
-        onclick: () => toggleCheck(x, day),
-      },
-      checkCircle(),
-      h(
-        'span',
-        { class: 'row-text' },
-        h('span', { class: 'row-title' }, x.name),
-        streak > 0
-          ? h('span', { class: 'row-sub' }, h('span', { 'aria-hidden': 'true' }, '🔥 '), h('span', { class: 'sr-only' }, `${t('currentStreak')}: `), tn('days', streak))
-          : null,
-      ),
-    ),
+    { class: `row habit type-${type}${done ? ' on' : ''}${ui.popId === `${x.id}|${day}` ? ' pop' : ''}` },
+    main,
+    type === 'count' && n > 0
+      ? h('button', { type: 'button', class: 'row-more', 'aria-label': t('countMinus', { name: x.name }), 'data-k': `minus-${x.id}`, onclick: () => changeCount(x, day, -1) }, icon('minus'))
+      : null,
+    type === 'subgoals'
+      ? h('button', { type: 'button', class: 'row-more accent', 'aria-label': t('addSubgoal', { name: x.name }), 'data-k': `addsub-${x.id}`, onclick: () => startSubgoalEdit(x, day, null) }, icon('plus'))
+      : null,
     h(
       'button',
       { type: 'button', class: 'row-more', 'aria-label': t('openHabit', { name: x.name }), 'data-k': `det-${x.id}`, onclick: () => go(`/habit/${x.id}`) },
@@ -299,12 +338,157 @@ function habitRow(s, x, day) {
   );
 }
 
-function toggleCheck(habit, day) {
-  const was = M.isChecked(getState(), habit.id, day);
+function toggleDone(habit, day) {
+  const was = M.isDone(getState(), habit, day);
   ui.popId = was ? null : `${habit.id}|${day}`;
   commit((s) => M.setCheck(s, habit.id, day, !was));
   vibrate(was ? 8 : 15);
-  toast(t(was ? 'unchecked' : 'checked', { name: habit.name }), () => commit((s) => M.setCheck(s, habit.id, day, was)));
+  const key = M.habitType(habit) === 'avoid' ? (was ? 'avoidBroken' : 'avoidKept') : was ? 'unchecked' : 'checked';
+  toast(t(key, { name: habit.name }), () => commit((s) => M.setCheck(s, habit.id, day, was)));
+}
+
+function changeCount(habit, day, delta) {
+  const before = M.getCount(getState(), habit.id, day);
+  const n = Math.min(M.MAX_COUNT, Math.max(0, before + delta));
+  if (n === before) return;
+  setCountWithUndo(habit, day, before, n);
+}
+
+/** Kalender: Tag als erreicht markieren bzw. auf 0 setzen. */
+function toggleCountDay(habit, day) {
+  const before = M.getCount(getState(), habit.id, day);
+  const target = habit.target ?? 1;
+  setCountWithUndo(habit, day, before, before >= target ? 0 : target);
+}
+
+function setCountWithUndo(habit, day, before, n) {
+  const target = habit.target ?? 1;
+  const reached = n >= target && before < target;
+  ui.popId = reached ? `${habit.id}|${day}` : null;
+  commit((s) => M.setCount(s, habit.id, day, n));
+  vibrate(reached ? 15 : 8);
+  toast(t('counted', { name: habit.name, n, target }), () => commit((s) => M.setCount(s, habit.id, day, before)));
+}
+
+// ---------- Teilziele ----------
+
+function subgoalList(s, x, day) {
+  const items = M.daySubgoals(s, x.id, day);
+  const edit = ui.subgoalEdit?.hid === x.id && ui.subgoalEdit.day === day ? ui.subgoalEdit : null;
+  if (!items.length && !edit) return null;
+  const lines = items.map((g) =>
+    edit?.sid === g.id
+      ? subgoalEditor(edit)
+      : h(
+          'div',
+          { class: 'sub' },
+          h('span', { class: 'sub-dot', 'aria-hidden': 'true' }),
+          h('button', { type: 'button', class: 'sub-text', 'aria-label': t('subgoalEdit', { text: g.text }), 'data-k': `sub-${g.id}`, onclick: () => startSubgoalEdit(x, day, g) }, g.text),
+          h('button', { type: 'button', class: 'sub-del', 'aria-label': t('subgoalDelete', { text: g.text }), 'data-k': `subdel-${g.id}`, onclick: () => deleteSubgoal(x, day, g) }, icon('x')),
+        ),
+  );
+  if (edit && !edit.sid) lines.push(subgoalEditor(edit));
+  return h('div', { class: 'subs' }, lines);
+}
+
+function subgoalEditor(edit) {
+  const input = h('input', {
+    type: 'text',
+    class: 'sub-input',
+    maxlength: M.MAX_SUBGOAL_TEXT,
+    autocomplete: 'off',
+    enterkeyhint: 'done',
+    placeholder: t('subgoalPlaceholder'),
+    'aria-label': t('subgoalPlaceholder'),
+    value: edit.text,
+    'data-k': 'sub-input',
+  });
+  input.addEventListener('focus', () => {
+    ui.suppressRefresh = true;
+  });
+  input.addEventListener('input', () => {
+    edit.text = input.value;
+  });
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      finishSubgoalEdit(true, false);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      finishSubgoalEdit(false, false);
+    }
+  });
+  input.addEventListener('blur', () => finishSubgoalEdit(true, true));
+  return h(
+    'div',
+    { class: 'sub editing' },
+    h('span', { class: 'sub-dot', 'aria-hidden': 'true' }),
+    input,
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'sub-save',
+        'aria-label': t('subgoalSave'),
+        onpointerdown: (event) => event.preventDefault(), // Fokus im Eingabefeld lassen
+        onclick: () => finishSubgoalEdit(true, false),
+      },
+      icon('check'),
+    ),
+  );
+}
+
+function startSubgoalEdit(habit, day, g) {
+  ui.subgoalEdit = { hid: habit.id, day, sid: g?.id ?? null, text: g?.text ?? '' };
+  draw();
+  const input = root.querySelector('.sub-input');
+  if (input) {
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  }
+}
+
+function finishSubgoalEdit(save, fromBlur) {
+  const edit = ui.subgoalEdit;
+  if (!edit) return;
+  ui.subgoalEdit = null;
+  ui.suppressRefresh = true;
+  const text = edit.text.trim();
+  if (save && text) {
+    commit((s) => (edit.sid ? M.updateSubgoal(s, edit.hid, edit.day, edit.sid, text) : M.addSubgoal(s, edit.hid, edit.day, { text })));
+  } else if (save && edit.sid) {
+    const g = getState().subgoals?.[edit.hid]?.[edit.day]?.[edit.sid];
+    const habit = getState().habits[edit.hid];
+    if (g && habit) deleteSubgoal(habit, edit.day, g);
+  }
+  if (fromBlur) redrawAfterTap();
+  else {
+    ui.suppressRefresh = false;
+    draw();
+  }
+}
+
+/**
+ * Nach dem Verlassen eines Eingabefelds erst neu zeichnen, wenn der auslösende Tipp
+ * (z. B. auf ein anderes Kästchen) angekommen ist – sonst ginge er ins Leere.
+ */
+function redrawAfterTap() {
+  let done = false;
+  const run = () => {
+    if (done) return;
+    done = true;
+    if (ui.subgoalEdit) return; // ein neues Teilziel ist schon offen und gezeichnet
+    ui.suppressRefresh = false;
+    draw();
+  };
+  addEventListener('click', () => setTimeout(run, 0), { once: true });
+  setTimeout(run, 450);
+}
+
+function deleteSubgoal(habit, day, g) {
+  commit((s) => M.setSubgoalDeleted(s, habit.id, day, g.id, true));
+  vibrate(8);
+  toast(t('subgoalDeleted', { text: g.text }), () => commit((s) => M.setSubgoalDeleted(s, habit.id, day, g.id, false)));
 }
 
 function emptyState() {
@@ -360,7 +544,8 @@ function HabitDetailView([id]) {
   const habit = s.habits[id];
   if (!habit || habit.deleted) return notFoundView(t('notFound'), '/');
   const c = M.categoryOf(s, habit);
-  const days = M.checkedDays(s, id);
+  const type = M.habitType(habit);
+  const days = M.doneDays(s, habit, ui.today);
   const now = fromKey(ui.today);
   if (ui.month?.id !== id) ui.month = { id, y: now.getFullYear(), m: now.getMonth() };
   const { y, m } = ui.month;
@@ -391,18 +576,20 @@ function HabitDetailView([id]) {
       { class: 'cal-grid' },
       monthGrid(y, m, firstWeekday).map((d) => {
         if (!d) return h('span');
-        const on = days.has(d);
+        const on = d <= ui.today && days.has(d);
+        const n = type === 'count' ? M.getCount(s, id, d) : 0;
+        const partial = !on && n > 0;
         return h(
           'button',
           {
             type: 'button',
-            class: `cal-day${on ? ' on' : ''}${d === ui.today ? ' today' : ''}`,
+            class: `cal-day${on ? ' on' : ''}${partial ? ' partial' : ''}${d === ui.today ? ' today' : ''}`,
             role: 'checkbox',
             'aria-checked': String(on),
-            'aria-label': dateWithWeekday(d),
+            'aria-label': type === 'count' ? `${dateWithWeekday(d)}, ${t('countOf', { n, target: habit.target ?? 1 })}` : dateWithWeekday(d),
             disabled: d > ui.today,
             'data-k': `cal-${d}`,
-            onclick: () => toggleCheck(habit, d),
+            onclick: () => (type === 'count' ? toggleCountDay(habit, d) : toggleDone(habit, d)),
           },
           dayNumber(d),
         );
@@ -421,7 +608,18 @@ function HabitDetailView([id]) {
       'div',
       { class: 'hero' },
       h('h1', { tabindex: -1, class: 'habit-title' }, habit.name),
-      h('span', { class: 'cat-chip', style: { '--c': c.color } }, h('span', { 'aria-hidden': 'true' }, c.icon), categoryName(c)),
+      h(
+        'div',
+        { class: 'chip-row' },
+        h('span', { class: 'cat-chip', style: { '--c': c.color } }, h('span', { 'aria-hidden': 'true' }, c.icon), categoryName(c)),
+        h(
+          'span',
+          { class: 'cat-chip type-chip' },
+          icon(TYPE_ICONS[type]),
+          type === 'count' ? `${t('type_count')} · ${t('perDay', { n: habit.target ?? 1 })}` : t(`type_${type}`),
+        ),
+      ),
+      type === 'avoid' ? h('p', { class: 'muted small type-note' }, t('avoidHint')) : null,
     ),
     h(
       'div',
@@ -430,7 +628,7 @@ function HabitDetailView([id]) {
       stat(t('bestStreak'), tn('days', bestStreak(days))),
       stat(t('total'), String(days.size)),
     ),
-    group(t('history'), calendar, t('historyHint')),
+    group(t('history'), calendar, t(type === 'count' ? 'historyHintCount' : 'historyHint')),
     h('div', { class: 'danger-zone' }, button(t('deleteHabit'), () => deleteHabit(habit), 'danger', 'trash', { k: 'delete' })),
   );
 }
@@ -459,6 +657,8 @@ function HabitFormView([id], query) {
   const draft = ui.habitDraft?.habitId === (id ?? null) ? ui.habitDraft : null;
   ui.habitDraft = null;
   if (draft && M.isActiveCategory(s, draft.categoryId)) selected = draft.categoryId;
+  let type = draft?.type ?? (editing ? M.habitType(editing) : 'todo');
+  let target = draft?.target ?? editing?.target ?? 3;
 
   const nameInput = h('input', {
     type: 'text',
@@ -484,19 +684,79 @@ function HabitFormView([id], query) {
     event.preventDefault();
     const name = nameInput.value.trim();
     if (!name) return;
+    const goal = { type, target: type === 'count' ? target : undefined };
     if (editing) {
-      commit((st) => M.updateHabit(st, id, { name, categoryId: selected }));
+      commit((st) => M.updateHabit(st, id, { name, categoryId: selected, ...goal }));
     } else {
-      commit((st) => M.addHabit(st, { name, categoryId: selected }));
+      commit((st) => M.addHabit(st, { name, categoryId: selected, ...goal }));
       prefs.set('lastCategory', selected);
     }
     back(cancelTo);
   }
 
   function newCategory() {
-    ui.habitDraft = { habitId: id ?? null, name: nameInput.value, categoryId: selected };
+    ui.habitDraft = { habitId: id ?? null, name: nameInput.value, categoryId: selected, type, target };
     go('/category/new?for=habit');
   }
+
+  const targetInput = h('input', {
+    type: 'number',
+    id: 'habit-target',
+    class: 'target-input',
+    inputmode: 'numeric',
+    min: 1,
+    max: M.MAX_TARGET,
+    step: 1,
+    value: String(target),
+  });
+  const setTarget = (value) => {
+    target = Math.min(M.MAX_TARGET, Math.max(1, Math.round(value) || 1));
+    targetInput.value = String(target);
+  };
+  targetInput.addEventListener('input', () => {
+    const v = parseInt(targetInput.value, 10);
+    if (v >= 1) target = Math.min(M.MAX_TARGET, v);
+  });
+  targetInput.addEventListener('blur', () => setTarget(target));
+  const targetField = h(
+    'div',
+    { class: 'target-field', hidden: type !== 'count' },
+    h('label', { class: 'field-label', for: 'habit-target' }, t('dailyTarget')),
+    h(
+      'div',
+      { class: 'stepper' },
+      iconButton('minus', t('decrease'), () => setTarget(target - 1), { k: 'target-minus' }),
+      targetInput,
+      iconButton('plus', t('increase'), () => setTarget(target + 1), { k: 'target-plus' }),
+    ),
+  );
+
+  const typePicker = h(
+    'div',
+    { class: 'type-options' },
+    M.HABIT_TYPES.map((value) =>
+      h(
+        'label',
+        { class: 'type-opt' },
+        h('input', {
+          type: 'radio',
+          name: 'goal-type',
+          value,
+          checked: value === type,
+          onchange: () => {
+            type = value;
+            targetField.hidden = type !== 'count';
+          },
+        }),
+        h(
+          'span',
+          { class: 'type-body' },
+          h('span', { class: 'type-icon' }, icon(TYPE_ICONS[value])),
+          h('span', { class: 'type-text' }, h('strong', {}, t(`type_${value}`)), h('span', { class: 'type-hint' }, t(`type_${value}_hint`))),
+        ),
+      ),
+    ),
+  );
 
   const picker = h(
     'div',
@@ -527,6 +787,8 @@ function HabitFormView([id], query) {
       { id: 'habit-form', class: 'form', onsubmit: save },
       h('label', { class: 'field-label', for: 'habit-name' }, t('name')),
       nameInput,
+      h('fieldset', {}, h('legend', { class: 'field-label' }, t('goalType')), typePicker),
+      targetField,
       h('fieldset', {}, h('legend', { class: 'field-label' }, t('category')), picker),
       h('div', { class: 'form-actions' }, saveBottom),
     ),
