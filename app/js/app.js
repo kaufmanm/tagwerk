@@ -49,6 +49,7 @@ const ui = {
   popId: null, // zuletzt abgehakt → kurze Animation
   installPrompt: null,
   suppressRefresh: false,
+  habitDraft: null, // Formular „Gewohnheit“ merken, während eine neue Kategorie angelegt wird
 };
 
 // ---------- Navigation (Hash-Routen, funktionieren auf GitHub Pages ohne Server-Konfiguration) ----------
@@ -185,6 +186,7 @@ function TodayView() {
 
   const header = topbar({
     right: [
+      iconButton('grid', t('categories'), () => go('/categories'), { k: 'categories' }),
       iconButton('plus', t('addHabit'), () => go('/habit/new'), { k: 'add' }),
       iconButton('settings', t('settings'), () => go('/settings'), { k: 'settings' }),
     ],
@@ -453,6 +455,11 @@ function HabitFormView([id], query) {
     ? M.categoryOf(s, editing).id
     : [wanted, prefs.get('lastCategory')].find((c) => M.isActiveCategory(s, c)) ?? M.OTHER_ID;
 
+  // Zurück vom Anlegen einer Kategorie: Eingaben wiederherstellen, neue Kategorie auswählen.
+  const draft = ui.habitDraft?.habitId === (id ?? null) ? ui.habitDraft : null;
+  ui.habitDraft = null;
+  if (draft && M.isActiveCategory(s, draft.categoryId)) selected = draft.categoryId;
+
   const nameInput = h('input', {
     type: 'text',
     id: 'habit-name',
@@ -460,7 +467,7 @@ function HabitFormView([id], query) {
     autocomplete: 'off',
     enterkeyhint: 'done',
     placeholder: t('habitNamePlaceholder'),
-    value: editing?.name ?? '',
+    value: draft ? draft.name : editing?.name ?? '',
     required: true,
   });
   const saveTop = h('button', { type: 'submit', form: 'habit-form', class: 'text-btn strong' }, t('save'));
@@ -486,6 +493,11 @@ function HabitFormView([id], query) {
     back(cancelTo);
   }
 
+  function newCategory() {
+    ui.habitDraft = { habitId: id ?? null, name: nameInput.value, categoryId: selected };
+    go('/category/new?for=habit');
+  }
+
   const picker = h(
     'div',
     { class: 'chips' },
@@ -497,9 +509,10 @@ function HabitFormView([id], query) {
         h('span', {}, h('span', { 'aria-hidden': 'true' }, c.icon), categoryName(c)),
       ),
     ),
+    h('button', { type: 'button', class: 'chip-add', 'data-k': 'new-category', onclick: newCategory }, icon('plus'), t('newCategory')),
   );
 
-  if (!editing) setTimeout(() => nameInput.focus(), 60);
+  if (!editing && !draft) setTimeout(() => nameInput.focus(), 60);
 
   return h(
     'div',
@@ -529,7 +542,7 @@ function CategoriesView() {
     'div',
     { class: 'view' },
     topbar({
-      left: backButton('/settings'),
+      left: backButton('/'),
       title: t('categories'),
       right: iconButton('plus', t('newCategory'), () => go('/category/new'), { k: 'add' }),
     }),
@@ -538,17 +551,43 @@ function CategoriesView() {
       { class: 'card list spaced' },
       M.activeCategories(s).map((c) => {
         const n = habits.filter((x) => M.categoryOf(s, x).id === c.id).length;
+        const name = categoryName(c);
         return h(
-          'button',
-          { type: 'button', class: 'row link', 'data-k': `cat-${c.id}`, onclick: () => go(`/category/${c.id}`) },
-          h('span', { class: 'badge', style: { '--c': c.color }, 'aria-hidden': 'true' }, c.icon),
-          h('span', { class: 'row-text' }, h('span', { class: 'row-title' }, categoryName(c)), h('span', { class: 'row-sub' }, tn('habits', n))),
-          icon('chevronRight'),
+          'div',
+          { class: 'row' },
+          h(
+            'button',
+            { type: 'button', class: 'row-main', 'data-k': `cat-${c.id}`, onclick: () => go(`/category/${c.id}`) },
+            h('span', { class: 'badge', style: { '--c': c.color }, 'aria-hidden': 'true' }, c.icon),
+            h('span', { class: 'row-text' }, h('span', { class: 'row-title' }, name), h('span', { class: 'row-sub' }, tn('habits', n))),
+          ),
+          c.id === M.OTHER_ID
+            ? h('span', { class: 'row-more placeholder', 'aria-hidden': 'true' })
+            : h(
+                'button',
+                { type: 'button', class: 'row-more danger', 'aria-label': t('deleteCategoryNamed', { name }), title: t('deleteCategoryNamed', { name }), 'data-k': `del-${c.id}`, onclick: () => deleteCategoryWithUndo(c.id) },
+                icon('trash'),
+              ),
         );
       }),
     ),
+    h('p', { class: 'group-hint' }, t('categoriesHint', { other: categoryName(s.categories[M.OTHER_ID]) })),
     h('div', { class: 'form-actions' }, button(t('newCategory'), () => go('/category/new'), 'secondary', 'plus', { k: 'add-bottom' })),
   );
+}
+
+function deleteCategoryWithUndo(id) {
+  const c = getState().categories[id];
+  if (!c || c.deleted || id === M.OTHER_ID) return;
+  const name = categoryName(c);
+  let moved = [];
+  commit((st) => {
+    const result = M.deleteCategory(st, id);
+    moved = result.moved;
+    return result.state;
+  });
+  vibrate(15);
+  toast(t('categoryDeleted', { name }), () => commit((st) => M.restoreCategory(st, id, moved)));
 }
 
 function firstGrapheme(text) {
@@ -561,8 +600,10 @@ function firstGrapheme(text) {
   return Array.from(s)[0];
 }
 
-function CategoryFormView([id]) {
+function CategoryFormView([id], query) {
   const s = getState();
+  const forHabit = !id && query.get('for') === 'habit';
+  const leave = () => back(forHabit ? '/habit/new' : '/categories');
   const editing = id ? s.categories[id] : null;
   if (id && (!editing || editing.deleted)) return notFoundView(t('notFoundCategory'), '/categories');
   const isDefault = !!editing?.nameKey;
@@ -655,21 +696,16 @@ function CategoryFormView([id]) {
       commit((st) => M.updateCategory(st, id, { name, color, icon: emoji }));
     } else {
       if (!typed) return;
-      commit((st) => M.addCategory(st, { name: typed, color, icon: emoji }));
+      const newId = M.newId();
+      commit((st) => M.addCategory(st, { id: newId, name: typed, color, icon: emoji }));
+      if (forHabit && ui.habitDraft) ui.habitDraft.categoryId = newId;
     }
-    back('/categories');
+    leave();
   }
 
   function remove() {
-    const name = categoryName(editing);
-    let moved = [];
-    commit((st) => {
-      const result = M.deleteCategory(st, id);
-      moved = result.moved;
-      return result.state;
-    });
     back('/categories');
-    toast(t('categoryDeleted', { name }), () => commit((st) => M.restoreCategory(st, id, moved)));
+    deleteCategoryWithUndo(id);
   }
 
   update();
@@ -680,7 +716,7 @@ function CategoryFormView([id]) {
     'div',
     { class: 'view' },
     topbar({
-      left: h('button', { type: 'button', class: 'text-btn', onclick: () => back('/categories') }, t('cancel')),
+      left: h('button', { type: 'button', class: 'text-btn', onclick: leave }, t('cancel')),
       title: editing ? t('editCategory') : t('newCategory'),
       right: saveTop,
     }),
