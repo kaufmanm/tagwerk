@@ -1,8 +1,9 @@
 {
   "name": "tagwerk",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "private": true,
   "description": "Tagwerk – Habit Tracker als Web-App (PWA)",
+  "author": "DeepDB GmbH",
   "license": "MIT",
   "repository": {
     "type": "git",

@@ -7,10 +7,12 @@
  */
 export const DROPBOX_APP_KEY = '';
 
-/** Optional: erscheint in der Datenschutzerklärung, z. B. wenn du die App für andere bereitstellst. */
-export const OPERATOR = 'Michael Kaufmann (github.com/kaufmanm)';
+/** Betreiberin der App: erscheint in Datenschutz & Haftung (Verantwortliche, Haftungsausschluss). */
+export const OPERATOR = 'DeepDB GmbH';
+/** Postadresse und Kontakt-E-Mail der Betreiberin (Pflichtangaben für die Datenschutzerklärung). */
+export const OPERATOR_ADDRESS = '';
 export const CONTACT_EMAIL = '';
 
-export const APP_VERSION = '1.4.0';
+export const APP_VERSION = '1.4.1';
 /** Wird beim Deployment durch den Commit-Hash ersetzt. */
 export const BUILD = '__BUILD__';

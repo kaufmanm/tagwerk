@@ -4,6 +4,8 @@ Einfacher Gewohnheits-Tracker als Web-App: läuft in jedem aktuellen Browser, l�
 
 **Direkt nutzen:** https://kaufmanm.github.io/tagwerk/
 
+Betrieben von der **DeepDB GmbH**. Kostenlos, ohne Gewähr (siehe [Lizenz](#lizenz) und in der App unter Einstellungen → „Datenschutz & Haftung“).
+
 - **Kein Limit** bei der Anzahl der Gewohnheiten
 - **Vier Ziel-Typen** pro Gewohnheit:
   - *To-do*: leeres Kästchen zum Abhaken (z. B. Zahnseide)
@@ -122,8 +124,8 @@ Damit jede neue Version die Daten aller früheren lesen kann:
 
 ## Datenschutz
 
-Die App hat keine Werbung, kein Tracking, keine Cookies und keine externen Ressourcen. Die Datenschutzerklärung steht in der App unter Einstellungen → Datenschutz (`app/js/privacy.js`). Wer einen Fork öffentlich betreibt, trägt in `app/js/config.js` eigenen Namen und Kontakt ein.
+Die App hat keine Werbung, kein Tracking, keine Cookies und keine externen Ressourcen. Datenschutzerklärung und Haftungsausschluss stehen in der App unter Einstellungen → „Datenschutz & Haftung“ (`app/js/privacy.js`). Betreiberin, Adresse und Kontakt stehen in `app/js/config.js`; wer einen Fork öffentlich betreibt, trägt dort eigene Angaben ein.
 
 ## Lizenz
 
-Open Source unter der [MIT-Lizenz](LICENSE).
+© 2026 DeepDB GmbH. Open Source unter der [MIT-Lizenz](LICENSE): Nutzung, Änderung und Weitergabe sind frei; die Software wird ohne Gewähr und unter Ausschluss der Haftung bereitgestellt, soweit gesetzlich zulässig.
