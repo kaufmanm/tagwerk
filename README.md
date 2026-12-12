@@ -40,6 +40,19 @@ npm test
 
 > **Wichtig auf dem iPhone:** Safari löscht Daten von Websites, die längere Zeit nicht geöffnet wurden. Vom Home-Bildschirm gestartete Apps sind davon ausgenommen. Installiere Tagwerk deshalb und nutze zusätzlich Export oder Dropbox-Sync als Sicherung.
 
+## Updates – deine Daten bleiben
+
+- **Updates kommen von selbst.** Beim Öffnen prüft die App, ob es eine neue Version gibt, lädt sie vollständig im Hintergrund und zeigt dann „Neue Version verfügbar – Jetzt neu laden“. Spätestens beim nächsten Start läuft die neue Version. Neu installieren ist nie nötig.
+- **Daten werden nicht angefasst.** Ein Update tauscht nur die Programmdateien aus. Deine Daten liegen getrennt davon im Speicher des Browsers bzw. der installierten App und werden beim ersten Start einer neuen Version bei Bedarf ins neue Format übernommen.
+- **Ältere Version, neuere Daten:** Läuft irgendwo noch eine alte Version (z. B. ein zweiter Tab oder ein anderes Gerät per Dropbox), überschreibt sie neuere Daten nicht, sondern bittet ums Neuladen.
+
+**Auf dem iPhone beachten**
+
+- Die App auf dem Home-Bildschirm hat einen **eigenen Speicher, getrennt von Safari**. Was du vorher im Safari-Tab eingetragen hast, ist in der installierten App nicht automatisch da: in Safari exportieren und in der App importieren (oder Dropbox-Sync nutzen). Danach nur noch über das Icon öffnen.
+- Beim Hinzufügen „Als Web-App öffnen“ eingeschaltet lassen.
+- **Icon vom Home-Bildschirm löschen löscht auch die Daten.** Vorher exportieren.
+- Die Adresse (`kaufmanm.github.io/tagwerk/`) nicht ändern: Speicher und installiertes Icon hängen an ihr. Falls doch nötig, vorher exportieren oder per Dropbox synchronisieren.
+
 ## Daten
 
 - Alles liegt im lokalen Speicher des Browsers (`localStorage`) auf dem jeweiligen Gerät.
@@ -77,7 +90,17 @@ Das Repository enthält einen Workflow (`.github/workflows/pages.yml`), der bei 
 2. Repository → **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 3. Nach dem ersten Lauf ist die App unter `https://<dein-github-name>.github.io/<repo>/` erreichbar.
 
-Neue Versionen landen beim nächsten Öffnen im Hintergrund im Cache und sind beim übernächsten Start aktiv.
+Wie neue Versionen auf die Geräte kommen, steht oben unter „Updates – deine Daten bleiben“.
+
+## Datenformat ändern (für Entwickler)
+
+Damit jede neue Version die Daten aller früheren lesen kann:
+
+1. Felder nur **hinzufügen** – nie umbenennen, entfernen oder umdeuten, ohne in `sanitize()` (`app/js/model.js`) zu migrieren.
+2. Würde eine ältere App-Version neue Felder beim Lesen verwerfen (sie kennt sie nicht), `FORMAT_VERSION` erhöhen und die bisherige Nummer in `READABLE_VERSIONS` behalten. Ältere Apps lehnen die neuen Daten dann ab, statt sie beim Speichern zu beschädigen.
+3. Für jede Formatversion liegt ein Beispiel-Backup in `tests/fixtures/backup-v<N>.json`. Bei einer neuen Version eine neue Datei anlegen (Export aus der App), alte nie ändern. `tests/compat.test.js` prüft, dass alle gelesen werden; ohne Datei zur aktuellen Version schlägt der Test fehl.
+4. Den Speicherschlüssel `tagwerk:data:v2` nicht ändern (die Formatversion steht in den Daten).
+5. Neue Dateien in `app/` in die Liste `ASSETS` in `app/sw.js` eintragen (ebenfalls per Test geprüft).
 
 ## Aufbau
 

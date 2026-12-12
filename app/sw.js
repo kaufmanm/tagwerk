@@ -1,6 +1,13 @@
 // Service Worker: macht Tagwerk offline nutzbar und installierbar.
-// Strategie: sofort aus dem Cache antworten und im Hintergrund aktualisieren
-// (neue Versionen sind beim nächsten Start aktiv). Auf localhost: immer zuerst das Netz.
+//
+// Updates: Jede Version liegt vollständig in einem eigenen Cache (tagwerk-<build>). Der Browser
+// erkennt eine neue Version an der geänderten sw.js, lädt beim Installieren alle Dateien auf einmal
+// (scheitert eine, bleibt die alte Version aktiv) und schaltet dann um. Geantwortet wird nur aus dem
+// Cache der aktiven Version – nie ein Mix aus alten und neuen Dateien. Die App zeigt danach
+// „Neue Version – Neu laden“; spätestens beim nächsten Start läuft die neue Version.
+// Die Daten (localStorage) fasst der Service Worker nicht an.
+//
+// Auf localhost: immer zuerst das Netz (Entwicklung).
 
 const CACHE = 'tagwerk-__BUILD__';
 const ASSETS = [
@@ -59,19 +66,7 @@ self.addEventListener('fetch', (event) => {
 
 async function respond(event, key) {
   const cache = await caches.open(CACHE);
-  const update = fetch(key, { cache: 'no-cache' })
-    .then(async (response) => {
-      if (response.ok && response.type === 'basic') await cache.put(key, response.clone());
-      return response;
-    })
-    .catch(() => undefined);
-
-  if (DEV) return (await update) ?? (await cache.match(key)) ?? Response.error();
-
-  const cached = await cache.match(key);
-  if (cached) {
-    event.waitUntil(update);
-    return cached;
-  }
-  return (await update) ?? Response.error();
+  const network = () => fetch(key, { cache: 'no-cache' }).catch(() => undefined);
+  if (DEV) return (await network()) ?? (await cache.match(key)) ?? Response.error();
+  return (await cache.match(key)) ?? (await network()) ?? Response.error();
 }

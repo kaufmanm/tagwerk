@@ -1,0 +1,142 @@
+{
+ "app": "tagwerk",
+ "version": 2,
+ "resetAt": 0,
+ "categories": {
+  "health": {
+   "id": "health",
+   "nameKey": "cat_health",
+   "color": "#E5484D",
+   "icon": "❤️",
+   "order": 0,
+   "t": 1796112000000,
+   "name": "Körper"
+  },
+  "fitness": {
+   "id": "fitness",
+   "nameKey": "cat_fitness",
+   "color": "#F76B15",
+   "icon": "🏃",
+   "order": 1,
+   "t": 0
+  },
+  "nutrition": {
+   "id": "nutrition",
+   "nameKey": "cat_nutrition",
+   "color": "#30A46C",
+   "icon": "🥗",
+   "order": 2,
+   "t": 0
+  },
+  "mind": {
+   "id": "mind",
+   "nameKey": "cat_mind",
+   "color": "#12A594",
+   "icon": "🧘",
+   "order": 3,
+   "t": 0
+  },
+  "sleep": {
+   "id": "sleep",
+   "nameKey": "cat_sleep",
+   "color": "#3E63DD",
+   "icon": "🌙",
+   "order": 4,
+   "t": 0
+  },
+  "learning": {
+   "id": "learning",
+   "nameKey": "cat_learning",
+   "color": "#0090FF",
+   "icon": "📚",
+   "order": 5,
+   "t": 0
+  },
+  "work": {
+   "id": "work",
+   "nameKey": "cat_work",
+   "color": "#8E4EC6",
+   "icon": "💼",
+   "order": 6,
+   "t": 0
+  },
+  "finance": {
+   "id": "finance",
+   "nameKey": "cat_finance",
+   "color": "#D4A20B",
+   "icon": "💰",
+   "order": 7,
+   "t": 0
+  },
+  "social": {
+   "id": "social",
+   "nameKey": "cat_social",
+   "color": "#D6409F",
+   "icon": "👥",
+   "order": 8,
+   "t": 0
+  },
+  "home": {
+   "id": "home",
+   "nameKey": "cat_home",
+   "color": "#A07553",
+   "icon": "🏠",
+   "order": 9,
+   "t": 0
+  },
+  "other": {
+   "id": "other",
+   "nameKey": "cat_other",
+   "color": "#8B8D98",
+   "icon": "⭐",
+   "order": 10,
+   "t": 0
+  },
+  "musik": {
+   "id": "musik",
+   "name": "Musik",
+   "color": "#8E4EC6",
+   "icon": "🎵",
+   "order": 11,
+   "t": 1796108400000
+  }
+ },
+ "habits": {
+  "lesen": {
+   "id": "lesen",
+   "name": "10 Minuten lesen",
+   "categoryId": "learning",
+   "createdAt": 1796115600000,
+   "order": 0,
+   "t": 1796115600000
+  },
+  "gitarre": {
+   "id": "gitarre",
+   "name": "Gitarre üben",
+   "categoryId": "musik",
+   "createdAt": 1796119200000,
+   "order": 1,
+   "t": 1796119200000
+  },
+  "alt": {
+   "id": "alt",
+   "name": "Gelöscht",
+   "categoryId": "health",
+   "createdAt": 1796122800000,
+   "order": 2,
+   "t": 1796194800000,
+   "deleted": true
+  }
+ },
+ "checks": {
+  "lesen": {
+   "2026-12-01": 1796151600000,
+   "2026-12-02": 1796238000000,
+   "2026-12-03": 1796324400000
+  },
+  "gitarre": {
+   "2026-12-02": -1796241600000
+  }
+ },
+ "exportedAt": "2026-12-03T21:00:00.000Z"
+}

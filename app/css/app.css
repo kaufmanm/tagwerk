@@ -733,6 +733,18 @@ input[type='text'].sub-input {
   margin-bottom: 16px;
 }
 
+.notice {
+  border: 1.5px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.notice p {
+  margin: 4px 0 14px;
+}
+
+.notice.warn {
+  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+}
+
 .hint-head {
   display: flex;
   align-items: center;

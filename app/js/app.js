@@ -6,7 +6,7 @@ import { categoryName, colorName, firstWeekday, lang, t, tn } from './i18n.js';
 import * as M from './model.js';
 import { privacySections } from './privacy.js';
 import { bestStreak, currentStreak } from './stats.js';
-import { commit, getState, loadState, onPersistError, subscribe } from './store.js';
+import { commit, getState, hasNewerData, loadState, onPersistError, subscribe } from './store.js';
 import { hasPendingSync, onSyncStatus, scheduleSync, syncNow, syncStatus } from './sync.js';
 import { button, confirmDialog, h, icon, iconButton, toast, vibrate } from './ui.js';
 
@@ -51,6 +51,7 @@ const ui = {
   suppressRefresh: false,
   habitDraft: null, // Formular „Gewohnheit“ merken, während eine neue Kategorie angelegt wird
   subgoalEdit: null, // { hid, day, sid, text } – Teilziel, das gerade getippt wird
+  updateReady: false, // neue App-Version ist aktiv, Neuladen zeigt sie
 };
 
 const TYPE_ICONS = { todo: 'circle', avoid: 'ban', count: 'hash', subgoals: 'list' };
@@ -219,10 +220,24 @@ function TodayView() {
     { class: 'view' },
     header,
     h('div', { class: 'hero' }, h('h1', { tabindex: -1 }, title), h('p', { class: 'muted' }, subtitle)),
+    appNotice(),
     weekStrip(s, habits),
     installHint(),
     habits.length ? [progressCard(done, habits.length), sections] : emptyState(),
     h('p', { class: 'footnote' }, syncStatus().connected ? t('syncedFooter') : t('localOnly')),
+  );
+}
+
+/** Hinweis auf eine neue App-Version bzw. auf Daten einer neueren Version. */
+function appNotice() {
+  if (!hasNewerData() && !ui.updateReady) return null;
+  const newer = hasNewerData();
+  return h(
+    'section',
+    { class: `card pad hint notice${newer ? ' warn' : ''}`, role: newer ? 'alert' : 'status' },
+    h('strong', {}, t(newer ? 'newerDataTitle' : 'updateReady')),
+    h('p', { class: 'muted' }, t(newer ? 'newerDataText' : 'updateReadyText')),
+    button(t('reloadNow'), () => location.reload(), 'primary', 'refresh', { k: 'reload' }),
   );
 }
 
@@ -1020,6 +1035,7 @@ function SettingsView() {
     'div',
     { class: 'view' },
     topbar({ left: backButton('/'), title: t('settings') }),
+    appNotice(),
     group(null, h('div', { class: 'card list' }, linkRow('grid', t('manageCategories'), () => go('/categories'), 'categories'))),
     group(t('dropbox'), dropboxCard(st)),
     group(
@@ -1298,7 +1314,28 @@ function start() {
     refresh();
   });
 
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  registerServiceWorker();
+}
+
+async function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  const sw = navigator.serviceWorker;
+  // Beim allerersten Besuch übernimmt der Service Worker die Seite ebenfalls – das ist kein Update.
+  const hadController = !!sw.controller;
+  sw.addEventListener('controllerchange', () => {
+    if (!hadController) return;
+    ui.updateReady = true;
+    refresh();
+  });
+  try {
+    const registration = await sw.register('sw.js');
+    // Installierte Apps laufen oft tagelang im Hintergrund weiter: beim Zurückkehren nach Updates sehen.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') registration.update().catch(() => {});
+    });
+  } catch {
+    // ohne Service Worker: App funktioniert, nur nicht offline
+  }
 }
 
 start();

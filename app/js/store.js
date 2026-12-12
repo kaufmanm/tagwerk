@@ -2,12 +2,18 @@
 
 import { canonical, emptyState, merge, sanitize } from './model.js';
 
+// Der Schlüssel bleibt über alle Versionen gleich (das Datenformat steht in den Daten selbst).
 const KEY = 'tagwerk:data:v2';
 
 let state = emptyState();
 const listeners = new Set();
 const errorListeners = new Set();
 let askedPersistence = false;
+// Gespeicherte Daten stammen von einer neueren App-Version (z. B. in einem anderen Tab schon
+// aktualisiert). Dann nichts speichern, damit diese ältere Version sie nicht überschreibt.
+let newerData = false;
+
+export const hasNewerData = () => newerData;
 
 export function loadState() {
   let raw = null;
@@ -19,7 +25,11 @@ export function loadState() {
   if (!raw) return;
   try {
     state = sanitize(JSON.parse(raw));
-  } catch {
+  } catch (err) {
+    if (err?.message === 'unsupported-version') {
+      newerData = true;
+      return;
+    }
     // Unlesbare Daten nicht überschreiben, sondern beiseitelegen.
     try {
       localStorage.setItem(`${KEY}:unreadable`, raw);
@@ -45,6 +55,7 @@ function emit(source) {
 }
 
 function persist() {
+  if (newerData) return;
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
   } catch (err) {
@@ -78,7 +89,10 @@ addEventListener('storage', (event) => {
     state = merged;
     if (canonical(merged) !== canonical(other)) persist();
     emit('tab');
-  } catch {
-    // ignorieren
+  } catch (err) {
+    if (err?.message === 'unsupported-version') {
+      newerData = true;
+      emit('tab');
+    }
   }
 });
