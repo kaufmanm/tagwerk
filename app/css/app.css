@@ -940,6 +940,33 @@ input[type='text'].sub-input {
   margin: 10px 0 0;
 }
 
+.note-card {
+  overflow: hidden;
+}
+
+.note-input {
+  display: block;
+  width: 100%;
+  min-height: 96px;
+  padding: 14px 16px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: max(16px, 1rem);
+  line-height: 1.45;
+  resize: none;
+  overflow: hidden;
+}
+
+.note-input:focus {
+  outline: none;
+}
+
+.note-card:focus-within {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
 .stats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

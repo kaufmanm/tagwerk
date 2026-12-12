@@ -1,0 +1,219 @@
+{
+ "app": "tagwerk",
+ "version": 4,
+ "resetAt": 0,
+ "categories": {
+  "health": {
+   "id": "health",
+   "color": "#E5484D",
+   "icon": "❤️",
+   "order": 0,
+   "t": 1796112000000,
+   "name": "Körper",
+   "nameKey": "cat_health"
+  },
+  "fitness": {
+   "id": "fitness",
+   "color": "#F76B15",
+   "icon": "🏃",
+   "order": 1,
+   "t": 0,
+   "nameKey": "cat_fitness"
+  },
+  "nutrition": {
+   "id": "nutrition",
+   "color": "#30A46C",
+   "icon": "🥗",
+   "order": 2,
+   "t": 0,
+   "nameKey": "cat_nutrition"
+  },
+  "mind": {
+   "id": "mind",
+   "color": "#12A594",
+   "icon": "🧘",
+   "order": 3,
+   "t": 0,
+   "nameKey": "cat_mind"
+  },
+  "sleep": {
+   "id": "sleep",
+   "color": "#3E63DD",
+   "icon": "🌙",
+   "order": 4,
+   "t": 0,
+   "nameKey": "cat_sleep"
+  },
+  "learning": {
+   "id": "learning",
+   "color": "#0090FF",
+   "icon": "📚",
+   "order": 5,
+   "t": 0,
+   "nameKey": "cat_learning"
+  },
+  "work": {
+   "id": "work",
+   "color": "#8E4EC6",
+   "icon": "💼",
+   "order": 6,
+   "t": 0,
+   "nameKey": "cat_work"
+  },
+  "finance": {
+   "id": "finance",
+   "color": "#D4A20B",
+   "icon": "💰",
+   "order": 7,
+   "t": 0,
+   "nameKey": "cat_finance"
+  },
+  "social": {
+   "id": "social",
+   "color": "#D6409F",
+   "icon": "👥",
+   "order": 8,
+   "t": 0,
+   "nameKey": "cat_social"
+  },
+  "home": {
+   "id": "home",
+   "color": "#A07553",
+   "icon": "🏠",
+   "order": 9,
+   "t": 0,
+   "nameKey": "cat_home"
+  },
+  "other": {
+   "id": "other",
+   "color": "#8B8D98",
+   "icon": "⭐",
+   "order": 10,
+   "t": 0,
+   "nameKey": "cat_other"
+  },
+  "musik": {
+   "id": "musik",
+   "color": "#8E4EC6",
+   "icon": "🎵",
+   "order": 11,
+   "t": 1796108400000,
+   "name": "Musik"
+  }
+ },
+ "habits": {
+  "lesen": {
+   "id": "lesen",
+   "name": "10 Minuten lesen",
+   "categoryId": "learning",
+   "createdAt": 1796115600000,
+   "order": 0,
+   "type": "todo",
+   "t": 1796115600000
+  },
+  "gitarre": {
+   "id": "gitarre",
+   "name": "Gitarre üben",
+   "categoryId": "musik",
+   "createdAt": 1796119200000,
+   "order": 1,
+   "type": "todo",
+   "t": 1796119200000
+  },
+  "alt": {
+   "id": "alt",
+   "name": "Gelöscht",
+   "categoryId": "health",
+   "createdAt": 1796122800000,
+   "order": 2,
+   "type": "todo",
+   "t": 1796194800000,
+   "deleted": true
+  },
+  "fleisch": {
+   "id": "fleisch",
+   "name": "Kein rotes Fleisch",
+   "categoryId": "nutrition",
+   "createdAt": 1796886000000,
+   "order": 3,
+   "type": "avoid",
+   "t": 1796886000000
+  },
+  "obst": {
+   "id": "obst",
+   "name": "Früchte & Gemüse",
+   "categoryId": "nutrition",
+   "createdAt": 1796889600000,
+   "order": -1,
+   "type": "count",
+   "t": 1797141600000,
+   "target": 5
+  },
+  "protein": {
+   "id": "protein",
+   "name": "100 g Protein",
+   "categoryId": "nutrition",
+   "createdAt": 1796893200000,
+   "order": 5,
+   "type": "subgoals",
+   "t": 1796893200000
+  }
+ },
+ "checks": {
+  "lesen": {
+   "2026-12-01": 1796151600000,
+   "2026-12-02": 1796238000000,
+   "2026-12-03": 1796324400000
+  },
+  "gitarre": {
+   "2026-12-02": -1796241600000
+  },
+  "fleisch": {
+   "2026-12-11": -1797012000000
+  },
+  "protein": {
+   "2026-12-11": 1797015600000
+  }
+ },
+ "counts": {
+  "obst": {
+   "2026-12-11": {
+    "n": 5,
+    "t": 1797008400000
+   },
+   "2026-12-12": {
+    "n": 2,
+    "t": 1797073200000
+   }
+  }
+ },
+ "subgoals": {
+  "protein": {
+   "2026-12-11": {
+    "fruehstueck": {
+     "id": "fruehstueck",
+     "text": "Frühstück 25 g",
+     "at": 1796972400000,
+     "t": 1796972400000
+    },
+    "mittag": {
+     "id": "mittag",
+     "text": "Mittag 40 g",
+     "at": 1796990400000,
+     "t": 1796990400000
+    }
+   }
+  }
+ },
+ "notes": {
+  "lesen": {
+   "text": "Abends statt Handy.\nZiel: 12 Bücher im Jahr.",
+   "t": 1797148800000
+  },
+  "protein": {
+   "text": "Quark, Eier, Linsen",
+   "t": 1797152400000
+  }
+ },
+ "exportedAt": "2026-12-13T21:00:00.000Z"
+}

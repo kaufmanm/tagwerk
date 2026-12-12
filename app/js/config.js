@@ -11,6 +11,6 @@ export const DROPBOX_APP_KEY = '';
 export const OPERATOR = 'Michael Kaufmann (github.com/kaufmanm)';
 export const CONTACT_EMAIL = '';
 
-export const APP_VERSION = '1.3.0';
+export const APP_VERSION = '1.4.0';
 /** Wird beim Deployment durch den Commit-Hash ersetzt. */
 export const BUILD = '__BUILD__';

@@ -53,6 +53,7 @@ const ui = {
   subgoalEdit: null, // { hid, day, sid, text } – Teilziel, das gerade getippt wird
   updateReady: false, // neue App-Version ist aktiv, Neuladen zeigt sie
   sorting: false, // Heute: Reihenfolge-Modus
+  flushNote: null, // speichert eine gerade getippte Notiz sofort (z. B. wenn die App in den Hintergrund geht)
 };
 
 const TYPE_ICONS = { todo: 'circle', avoid: 'ban', count: 'hash', subgoals: 'list' };
@@ -767,9 +768,50 @@ function HabitDetailView([id]) {
       stat(t('bestStreak'), tn('days', bestStreak(days))),
       stat(t('total'), String(days.size)),
     ),
+    group(t('note'), h('div', { class: 'card note-card' }, noteField(habit)), t('noteHint')),
     group(t('history'), calendar, t(type === 'count' ? 'historyHintCount' : 'historyHint')),
     h('div', { class: 'danger-zone' }, button(t('deleteHabit'), () => deleteHabit(habit), 'danger', 'trash', { k: 'delete' })),
   );
+}
+
+/** Notizfeld: speichert beim Tippen (kurz verzögert) und beim Verlassen. */
+function noteField(habit) {
+  const field = h('textarea', {
+    id: 'habit-note',
+    class: 'note-input',
+    rows: 3,
+    maxlength: M.MAX_NOTE,
+    placeholder: t('notePlaceholder'),
+    'aria-label': t('note'),
+    'data-k': 'note',
+  });
+  field.value = M.getNote(getState(), habit.id);
+  let timer = null;
+  const save = () => {
+    clearTimeout(timer);
+    timer = null;
+    commit((s) => M.setNote(s, habit.id, field.value));
+  };
+  const grow = () => {
+    field.style.setProperty('height', 'auto');
+    field.style.setProperty('height', `${field.scrollHeight + 2}px`);
+  };
+  field.addEventListener('focus', () => {
+    ui.suppressRefresh = true;
+    ui.flushNote = save;
+  });
+  field.addEventListener('input', () => {
+    grow();
+    clearTimeout(timer);
+    timer = setTimeout(save, 500);
+  });
+  field.addEventListener('blur', () => {
+    save();
+    ui.flushNote = null;
+    ui.suppressRefresh = false;
+  });
+  requestAnimationFrame(grow);
+  return field;
 }
 
 function deleteHabit(habit) {
@@ -1199,7 +1241,10 @@ function syncErrorText(err) {
 }
 
 function dropboxCard(st) {
-  if (!st.configured) return h('div', { class: 'card pad' }, h('p', { class: 'muted' }, t('dropboxNotConfigured')));
+  if (!st.configured) {
+    const dev = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+    return h('div', { class: 'card pad' }, h('p', { class: 'muted' }, t(dev ? 'dropboxNotConfiguredDev' : 'dropboxNotConfigured')));
+  }
   if (!st.connected) {
     return h(
       'div',
@@ -1428,8 +1473,9 @@ function start() {
     if (document.visibilityState === 'visible') {
       checkDay();
       syncNow();
-    } else if (hasPendingSync()) {
-      syncNow();
+    } else {
+      ui.flushNote?.();
+      if (hasPendingSync()) syncNow();
     }
   });
   addEventListener('online', () => syncNow());

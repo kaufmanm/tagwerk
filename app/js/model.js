@@ -8,6 +8,8 @@
 // Haken: checks[habitId][tag] = +t (abgehakt) oder -t (Haken entfernt).
 // Zähler: counts[habitId][tag] = { n, t }.
 // Teilziele: subgoals[habitId][tag][id] = { text, at, t, deleted? } (at = Reihenfolge).
+// Notizen: notes[habitId] = { text, t } – getrennt von der Gewohnheit, damit gleichzeitiges
+// Umbenennen oder Verschieben auf einem anderen Gerät die Notiz nicht überschreibt.
 //
 // Ziel-Typen einer Gewohnheit (habit.type):
 //   todo     – leeres Kästchen, abhaken = erledigt
@@ -16,12 +18,13 @@
 //   subgoals – Teilziele als Textzeilen festhalten, Haken = Gesamtziel erreicht
 
 export const FORMAT = 'tagwerk';
-export const FORMAT_VERSION = 3;
-const READABLE_VERSIONS = new Set([2, 3]);
+export const FORMAT_VERSION = 4;
+const READABLE_VERSIONS = new Set([2, 3, 4]);
 export const OTHER_ID = 'other';
 export const MAX_HABIT_NAME = 80;
 export const MAX_CATEGORY_NAME = 40;
 export const MAX_SUBGOAL_TEXT = 120;
+export const MAX_NOTE = 4000;
 export const HABIT_TYPES = ['todo', 'avoid', 'count', 'subgoals'];
 export const MAX_TARGET = 999;
 export const MAX_COUNT = 9999;
@@ -74,6 +77,11 @@ export function cleanName(value, max) {
   return String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
+/** Notiztext: Zeilenumbrüche bleiben, Länge begrenzt. */
+function cleanNote(value) {
+  return typeof value === 'string' ? value.replace(/\r\n?/g, '\n').slice(0, MAX_NOTE) : '';
+}
+
 function cleanIcon(value) {
   const s = typeof value === 'string' ? value.trim() : '';
   return s && s.length <= 16 ? s : '⭐';
@@ -121,6 +129,7 @@ export function emptyState(resetAt = 0) {
     checks: {},
     counts: {},
     subgoals: {},
+    notes: {},
   });
 }
 
@@ -235,6 +244,12 @@ export function sanitize(raw) {
     if (Object.keys(cleanDays).length) subgoals[hid] = cleanDays;
   }
 
+  const notes = {};
+  for (const [hid, n] of entries(raw.notes)) {
+    if (!ID_RE.test(hid) || !n || typeof n !== 'object') continue;
+    notes[hid] = { text: cleanNote(n.text), t: num(n.t) };
+  }
+
   return ensureDefaults({
     app: FORMAT,
     version: FORMAT_VERSION,
@@ -244,6 +259,7 @@ export function sanitize(raw) {
     checks,
     counts,
     subgoals,
+    notes,
   });
 }
 
@@ -318,6 +334,7 @@ export function merge(a, b) {
     checks,
     counts,
     subgoals,
+    notes: mergeMap(a.notes || {}, b.notes || {}, resetAt),
   });
 }
 
@@ -335,6 +352,7 @@ export function importReplace(data, t = stamp()) {
     checks: perHabit(data.checks, (days) => perDay(days, (v) => (v > 0 ? t : -t))),
     counts: perHabit(data.counts, (days) => restamp(days)),
     subgoals: perHabit(data.subgoals, (days) => perDay(days, (list) => restamp(list))),
+    notes: restamp(data.notes),
   });
 }
 
@@ -443,6 +461,18 @@ export function doneDays(s, habit, today) {
     }
   }
   return set;
+}
+
+// ---------- Notizen ----------
+
+export function getNote(s, habitId) {
+  return s.notes?.[habitId]?.text ?? '';
+}
+
+export function setNote(s, habitId, text, t = stamp()) {
+  const clean = cleanNote(text);
+  if (clean === getNote(s, habitId)) return s;
+  return { ...s, notes: { ...(s.notes || {}), [habitId]: { text: clean, t } } };
 }
 
 // ---------- Teilziele ----------

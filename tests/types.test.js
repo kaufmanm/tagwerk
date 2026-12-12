@@ -124,5 +124,25 @@ test('sanitize: liest Version 2, prüft neue Felder, Import „Ersetzen“ über
   const replaced = M.importReplace(clean, 1000);
   assert.equal(replaced.counts.h['2026-12-01'].t, 1000);
   assert.equal(replaced.subgoals.h['2026-12-01'].a.t, 1000);
-  assert.throws(() => M.sanitize({ ...v2, version: 4 }));
+  assert.throws(() => M.sanitize({ ...v2, version: M.FORMAT_VERSION + 1 }));
+});
+
+test('Notizen: setzen, ändern, Sync unabhängig von Umbenennen/Verschieben', () => {
+  let base = M.addHabit(M.emptyState(), { id: 'h', name: 'Lesen', categoryId: 'learning' }, 1);
+  base = M.addHabit(base, { id: 'k', name: 'K', categoryId: 'learning' }, 2);
+  assert.equal(M.getNote(base, 'h'), '');
+  assert.equal(M.setNote(base, 'h', ''), base, 'leer bleibt leer, keine Änderung');
+  const phone = M.setNote(base, 'h', 'Zeile 1\r\nZeile 2', 10);
+  assert.equal(M.getNote(phone, 'h'), 'Zeile 1\nZeile 2');
+  // anderes Gerät benennt um und verschiebt gleichzeitig
+  let laptop = M.updateHabit(base, 'h', { name: 'Lesen 20 min' }, 11);
+  laptop = M.moveItem(laptop, 'habits', ['k', 'h'], 'k', 12);
+  const merged = M.merge(phone, laptop);
+  M.merge(laptop, phone);
+  assert.equal(M.canonical(merged), M.canonical(M.merge(laptop, phone)));
+  assert.equal(M.getNote(merged, 'h'), 'Zeile 1\nZeile 2');
+  assert.equal(merged.habits.h.name, 'Lesen 20 min');
+  assert.equal(M.getNote(M.setNote(phone, 'h', 'x'.repeat(5000), 13), 'h').length, M.MAX_NOTE);
+  const cleaned = M.sanitize({ ...JSON.parse(JSON.stringify(phone)), notes: { h: { text: 42, t: 1 }, 'x y': { text: 'a', t: 1 } } });
+  assert.deepEqual(cleaned.notes, { h: { text: '', t: 1 } });
 });

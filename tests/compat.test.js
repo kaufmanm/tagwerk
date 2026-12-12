@@ -53,3 +53,12 @@ test('backup-v3.json (App 1.1): Ziel-Typen, Zähler und Teilziele bleiben erhalt
   assert.equal(M.isDone(s, protein, '2026-12-11'), true);
   assert.equal(M.isChecked(s, 'lesen', '2026-12-03'), true, 'Daten aus Version 2 sind noch da');
 });
+
+test('backup-v4.json (App 1.4): Notizen und Reihenfolge bleiben erhalten', () => {
+  const s = load('backup-v4.json');
+  assert.equal(M.getNote(s, 'lesen'), 'Abends statt Handy.\nZiel: 12 Bücher im Jahr.');
+  assert.equal(M.getNote(s, 'protein'), 'Quark, Eier, Linsen');
+  assert.equal(M.getNote(s, 'gitarre'), '');
+  assert.equal(M.activeHabits(s)[0].id, 'obst');
+  assert.equal(M.getCount(s, 'obst', '2026-12-11'), 5, 'Daten aus Version 3 sind noch da');
+});
