@@ -1,8 +1,8 @@
-import { CONTACT_EMAIL, OPERATOR, OPERATOR_ADDRESS } from './config.js';
+import { CONTACT_EMAIL, OPERATOR, OPERATOR_ADDRESS, RESPONSIBLE } from './config.js';
 import { lang } from './i18n.js';
 
 export function privacySections() {
-  const contact = [OPERATOR, OPERATOR_ADDRESS, CONTACT_EMAIL].filter(Boolean).join(', ');
+  const contact = [RESPONSIBLE || OPERATOR, OPERATOR_ADDRESS, CONTACT_EMAIL].filter(Boolean).join(', ');
   const who = lang === 'de' ? `Die ${OPERATOR || 'Betreiberin'}` : OPERATOR || 'The operator';
   if (lang === 'de') {
     return [
