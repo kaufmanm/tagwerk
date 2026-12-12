@@ -1,0 +1,1006 @@
+import { APP_VERSION, BUILD } from './config.js';
+import { addDays, fromKey, lastDays, monthGrid, todayKey } from './dates.js';
+import * as dbx from './dropbox.js';
+import { dateWithWeekday, dayMonth, dayNumber, monthTitle, timeOrDate, weekdayHeaders, weekdayLong, weekdayShort } from './format.js';
+import { categoryName, colorName, firstWeekday, lang, t, tn } from './i18n.js';
+import * as M from './model.js';
+import { privacySections } from './privacy.js';
+import { bestStreak, currentStreak } from './stats.js';
+import { commit, getState, loadState, onPersistError, subscribe } from './store.js';
+import { hasPendingSync, onSyncStatus, scheduleSync, syncNow, syncStatus } from './sync.js';
+import { button, confirmDialog, h, icon, iconButton, toast, vibrate } from './ui.js';
+
+const root = document.getElementById('app');
+
+// ---------- Kleine Helfer ----------
+
+const prefs = {
+  get(key) {
+    try {
+      return JSON.parse(localStorage.getItem('tagwerk:prefs') || '{}')[key];
+    } catch {
+      return undefined;
+    }
+  },
+  set(key, value) {
+    try {
+      const all = JSON.parse(localStorage.getItem('tagwerk:prefs') || '{}');
+      if (value === undefined) delete all[key];
+      else all[key] = value;
+      localStorage.setItem('tagwerk:prefs', JSON.stringify(all));
+    } catch {
+      // ignorieren
+    }
+  },
+};
+
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isTouch = () => matchMedia('(pointer: coarse)').matches;
+const isAndroid = () => /Android/i.test(navigator.userAgent);
+// iPads melden sich als Mac – erkennbar an der Touch-Unterstützung.
+const isIOS = () =>
+  !isAndroid() &&
+  (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+
+const ui = {
+  today: todayKey(),
+  day: todayKey(),
+  month: null, // { id, y, m } im Detail-Kalender
+  popId: null, // zuletzt abgehakt → kurze Animation
+  installPrompt: null,
+  suppressRefresh: false,
+};
+
+// ---------- Navigation (Hash-Routen, funktionieren auf GitHub Pages ohne Server-Konfiguration) ----------
+
+const ROUTES = [
+  { re: /^\/$/, view: TodayView, live: true },
+  { re: /^\/habit\/new$/, view: HabitFormView },
+  { re: /^\/habit\/([\w-]+)\/edit$/, view: HabitFormView },
+  { re: /^\/habit\/([\w-]+)$/, view: HabitDetailView, live: true },
+  { re: /^\/categories$/, view: CategoriesView, live: true },
+  { re: /^\/category\/new$/, view: CategoryFormView },
+  { re: /^\/category\/([\w-]+)$/, view: CategoryFormView },
+  { re: /^\/settings$/, view: SettingsView, live: true },
+  { re: /^\/dropbox-code$/, view: DropboxCodeView },
+  { re: /^\/privacy$/, view: PrivacyView },
+];
+
+let current = { path: null, route: null, params: [], query: new URLSearchParams() };
+const scrollMemory = new Map();
+const depth = () => history.state?.d ?? 0;
+
+function parseHash() {
+  const raw = location.hash.slice(1) || '/';
+  const i = raw.indexOf('?');
+  return i < 0
+    ? { path: raw, query: new URLSearchParams() }
+    : { path: raw.slice(0, i), query: new URLSearchParams(raw.slice(i + 1)) };
+}
+
+function route(nav) {
+  const { path, query } = parseHash();
+  for (const r of ROUTES) {
+    const m = r.re.exec(path);
+    if (!m) continue;
+    current = { path, route: r, params: m.slice(1), query };
+    ui.suppressRefresh = false;
+    draw();
+    scrollTo(0, nav === 'pop' ? scrollMemory.get(path) ?? 0 : 0);
+    if (nav !== 'initial') root.querySelector('h1')?.focus({ preventScroll: true });
+    return;
+  }
+  history.replaceState({ d: depth() }, '', '#/');
+  route('replace');
+}
+
+function go(path) {
+  scrollMemory.set(current.path, scrollY);
+  history.pushState({ d: depth() + 1 }, '', `#${path}`);
+  route('push');
+}
+
+function replace(path) {
+  history.replaceState({ d: depth() }, '', `#${path}`);
+  route('replace');
+}
+
+function back(fallback = '/') {
+  if (depth() > 0) history.back();
+  else replace(fallback);
+}
+
+addEventListener('popstate', () => route('pop'));
+
+function draw() {
+  const focusKey = document.activeElement?.dataset?.k;
+  root.replaceChildren(current.route.view(current.params, current.query));
+  ui.popId = null;
+  if (focusKey) root.querySelector(`[data-k="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
+}
+
+function refresh() {
+  if (current.route?.live && !ui.suppressRefresh) draw();
+}
+
+// ---------- Gemeinsame Bausteine ----------
+
+function topbar({ left, title, right }) {
+  return h(
+    'header',
+    { class: 'topbar' },
+    h('div', { class: 'tb-left' }, left),
+    title ? h('h1', { tabindex: -1 }, title) : h('span'),
+    h('div', { class: 'tb-right' }, right),
+  );
+}
+
+const backButton = (fallback) => iconButton('chevronLeft', t('back'), () => back(fallback), { k: 'back', cls: 'back' });
+
+function group(title, content, hint) {
+  return h(
+    'section',
+    { class: 'group' },
+    title ? h('h2', { class: 'group-title' }, title) : null,
+    content,
+    hint ? h('p', { class: 'group-hint' }, hint) : null,
+  );
+}
+
+function linkRow(iconName, label, onclick, k, trailing) {
+  return h(
+    'button',
+    { type: 'button', class: 'row link', 'data-k': k, onclick },
+    h('span', { class: 'row-icon' }, icon(iconName)),
+    h('span', { class: 'row-text' }, h('span', { class: 'row-title' }, label)),
+    trailing ?? icon('chevronRight'),
+  );
+}
+
+function notFoundView(message, fallback) {
+  return h(
+    'div',
+    { class: 'view' },
+    topbar({ left: backButton(fallback) }),
+    h('section', { class: 'card pad' }, h('p', {}, message), button(t('back'), () => back(fallback), 'primary')),
+  );
+}
+
+function checkCircle() {
+  return h('span', { class: 'check' }, icon('check'));
+}
+
+// ---------- Heute ----------
+
+function TodayView() {
+  const s = getState();
+  const { today } = ui;
+  if (ui.day > today || ui.day < addDays(today, -6)) ui.day = today;
+  const day = ui.day;
+  const habits = M.activeHabits(s);
+  const done = habits.filter((x) => M.isChecked(s, x.id, day)).length;
+
+  const title = day === today ? t('today') : day === addDays(today, -1) ? t('yesterday') : weekdayLong(day);
+  const subtitle = day === today || day === addDays(today, -1) ? dateWithWeekday(day) : dayMonth(day);
+
+  const header = topbar({
+    right: [
+      iconButton('plus', t('addHabit'), () => go('/habit/new'), { k: 'add' }),
+      iconButton('settings', t('settings'), () => go('/settings'), { k: 'settings' }),
+    ],
+  });
+
+  const sections = M.activeCategories(s).map((c) => {
+    const list = habits.filter((x) => M.categoryOf(s, x).id === c.id);
+    if (!list.length) return null;
+    const doneHere = list.filter((x) => M.isChecked(s, x.id, day)).length;
+    return h(
+      'section',
+      { class: 'group', style: { '--c': c.color } },
+      h(
+        'h2',
+        { class: 'group-title' },
+        h('span', { class: 'emoji', 'aria-hidden': 'true' }, c.icon),
+        h('span', {}, categoryName(c)),
+        h('span', { class: 'count' }, h('span', { 'aria-hidden': 'true' }, `${doneHere}/${list.length}`), h('span', { class: 'sr-only' }, t('doneOf', { done: doneHere, total: list.length }))),
+      ),
+      h('div', { class: 'card list' }, list.map((x) => habitRow(s, x, day))),
+    );
+  });
+
+  return h(
+    'div',
+    { class: 'view' },
+    header,
+    h('div', { class: 'hero' }, h('h1', { tabindex: -1 }, title), h('p', { class: 'muted' }, subtitle)),
+    weekStrip(s, habits),
+    installHint(),
+    habits.length ? [progressCard(done, habits.length), sections] : emptyState(),
+    h('p', { class: 'footnote' }, syncStatus().connected ? t('syncedFooter') : t('localOnly')),
+  );
+}
+
+function weekStrip(s, habits) {
+  return h(
+    'div',
+    { class: 'week', role: 'group', 'aria-label': t('selectDay') },
+    lastDays(ui.today, 7).map((d) => {
+      const done = habits.filter((x) => M.isChecked(s, x.id, d)).length;
+      const pct = habits.length ? Math.round((done / habits.length) * 100) : 0;
+      const selected = d === ui.day;
+      const label = `${dateWithWeekday(d)}${habits.length ? `, ${t('doneOf', { done, total: habits.length })}` : ''}`;
+      return h(
+        'button',
+        {
+          type: 'button',
+          class: `week-day${selected ? ' selected' : ''}${d === ui.today ? ' today' : ''}`,
+          'aria-pressed': String(selected),
+          'aria-label': label,
+          'data-k': `day-${d}`,
+          onclick: () => {
+            ui.day = d;
+            draw();
+          },
+        },
+        h('span', { class: 'wd', 'aria-hidden': 'true' }, weekdayShort(d)),
+        h('span', { class: 'ring', style: { '--p': pct }, 'aria-hidden': 'true' }, h('span', { class: 'num' }, dayNumber(d))),
+      );
+    }),
+  );
+}
+
+function progressCard(done, total) {
+  const pct = Math.round((done / total) * 100);
+  return h(
+    'section',
+    { class: 'card progress' },
+    h('strong', {}, done === total ? t('allDone') : t('doneOf', { done, total })),
+    h(
+      'div',
+      { class: 'bar', role: 'progressbar', 'aria-label': t('progress'), 'aria-valuemin': 0, 'aria-valuemax': total, 'aria-valuenow': done },
+      h('span', { style: { '--p': pct } }),
+    ),
+  );
+}
+
+function habitRow(s, x, day) {
+  const on = M.isChecked(s, x.id, day);
+  const streak = currentStreak(M.checkedDays(s, x.id), ui.today);
+  return h(
+    'div',
+    { class: `row habit${on ? ' on' : ''}${ui.popId === `${x.id}|${day}` ? ' pop' : ''}` },
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'row-main',
+        role: 'checkbox',
+        'aria-checked': String(on),
+        'data-k': `chk-${x.id}`,
+        onclick: () => toggleCheck(x, day),
+      },
+      checkCircle(),
+      h(
+        'span',
+        { class: 'row-text' },
+        h('span', { class: 'row-title' }, x.name),
+        streak > 0
+          ? h('span', { class: 'row-sub' }, h('span', { 'aria-hidden': 'true' }, '🔥 '), h('span', { class: 'sr-only' }, `${t('currentStreak')}: `), tn('days', streak))
+          : null,
+      ),
+    ),
+    h(
+      'button',
+      { type: 'button', class: 'row-more', 'aria-label': t('openHabit', { name: x.name }), 'data-k': `det-${x.id}`, onclick: () => go(`/habit/${x.id}`) },
+      icon('chevronRight'),
+    ),
+  );
+}
+
+function toggleCheck(habit, day) {
+  const was = M.isChecked(getState(), habit.id, day);
+  ui.popId = was ? null : `${habit.id}|${day}`;
+  commit((s) => M.setCheck(s, habit.id, day, !was));
+  vibrate(was ? 8 : 15);
+  toast(t(was ? 'unchecked' : 'checked', { name: habit.name }), () => commit((s) => M.setCheck(s, habit.id, day, was)));
+}
+
+function emptyState() {
+  return h(
+    'section',
+    { class: 'card empty' },
+    h('div', { class: 'empty-emoji', 'aria-hidden': 'true' }, '🌱'),
+    h('h2', {}, t('emptyTitle')),
+    h('p', { class: 'muted' }, t('emptyText')),
+    button(t('addHabit'), () => go('/habit/new'), 'primary', 'plus', { k: 'empty-add' }),
+  );
+}
+
+function installInstructions() {
+  if (ui.installPrompt) {
+    return [
+      h('p', { class: 'muted' }, t('installPrompt')),
+      button(t('installButton'), async () => {
+        const promptEvent = ui.installPrompt;
+        ui.installPrompt = null;
+        promptEvent.prompt();
+        await promptEvent.userChoice.catch(() => {});
+        refresh();
+      }, 'primary', 'phone', { k: 'install' }),
+    ];
+  }
+  const how = isIOS() ? t('installIos') : isAndroid() ? t('installAndroid') : t('installDesktop');
+  return [h('p', {}, how), isIOS() ? h('p', { class: 'muted small' }, t('installIosStorage')) : null];
+}
+
+function installHint() {
+  if (isStandalone() || !isTouch() || prefs.get('installHintDismissed')) return null;
+  return h(
+    'section',
+    { class: 'card pad hint' },
+    h(
+      'div',
+      { class: 'hint-head' },
+      h('strong', {}, t('installHintTitle')),
+      iconButton('x', t('dismiss'), () => {
+        prefs.set('installHintDismissed', true);
+        draw();
+      }, { k: 'dismiss-install' }),
+    ),
+    installInstructions(),
+  );
+}
+
+// ---------- Gewohnheit: Details ----------
+
+function HabitDetailView([id]) {
+  const s = getState();
+  const habit = s.habits[id];
+  if (!habit || habit.deleted) return notFoundView(t('notFound'), '/');
+  const c = M.categoryOf(s, habit);
+  const days = M.checkedDays(s, id);
+  const now = fromKey(ui.today);
+  if (ui.month?.id !== id) ui.month = { id, y: now.getFullYear(), m: now.getMonth() };
+  const { y, m } = ui.month;
+  const atCurrentMonth = y === now.getFullYear() && m === now.getMonth();
+
+  const shiftMonth = (delta) => {
+    const d = new Date(y, m + delta, 1);
+    ui.month = { id, y: d.getFullYear(), m: d.getMonth() };
+    draw();
+  };
+
+  const stat = (label, value) =>
+    h('div', { class: 'stat' }, h('div', { class: 'stat-value' }, value), h('div', { class: 'stat-label' }, label));
+
+  const calendar = h(
+    'section',
+    { class: 'card calendar', style: { '--c': c.color } },
+    h(
+      'div',
+      { class: 'cal-head' },
+      iconButton('chevronLeft', t('prevMonth'), () => shiftMonth(-1), { k: 'prev' }),
+      h('h2', { 'aria-live': 'polite' }, monthTitle(y, m)),
+      iconButton('chevronRight', t('nextMonth'), () => shiftMonth(1), { k: 'next', disabled: atCurrentMonth }),
+    ),
+    h('div', { class: 'cal-grid cal-weekdays', 'aria-hidden': 'true' }, weekdayHeaders(firstWeekday).map((d) => h('span', {}, d))),
+    h(
+      'div',
+      { class: 'cal-grid' },
+      monthGrid(y, m, firstWeekday).map((d) => {
+        if (!d) return h('span');
+        const on = days.has(d);
+        return h(
+          'button',
+          {
+            type: 'button',
+            class: `cal-day${on ? ' on' : ''}${d === ui.today ? ' today' : ''}`,
+            role: 'checkbox',
+            'aria-checked': String(on),
+            'aria-label': dateWithWeekday(d),
+            disabled: d > ui.today,
+            'data-k': `cal-${d}`,
+            onclick: () => toggleCheck(habit, d),
+          },
+          dayNumber(d),
+        );
+      }),
+    ),
+  );
+
+  return h(
+    'div',
+    { class: 'view' },
+    topbar({
+      left: backButton('/'),
+      right: iconButton('pencil', t('edit'), () => go(`/habit/${id}/edit`), { k: 'edit' }),
+    }),
+    h(
+      'div',
+      { class: 'hero' },
+      h('h1', { tabindex: -1, class: 'habit-title' }, habit.name),
+      h('span', { class: 'cat-chip', style: { '--c': c.color } }, h('span', { 'aria-hidden': 'true' }, c.icon), categoryName(c)),
+    ),
+    h(
+      'div',
+      { class: 'stats' },
+      stat(t('currentStreak'), tn('days', currentStreak(days, ui.today))),
+      stat(t('bestStreak'), tn('days', bestStreak(days))),
+      stat(t('total'), String(days.size)),
+    ),
+    group(t('history'), calendar, t('historyHint')),
+    h('div', { class: 'danger-zone' }, button(t('deleteHabit'), () => deleteHabit(habit), 'danger', 'trash', { k: 'delete' })),
+  );
+}
+
+function deleteHabit(habit) {
+  ui.suppressRefresh = true;
+  commit((s) => M.setHabitDeleted(s, habit.id, true));
+  back('/');
+  toast(t('habitDeleted', { name: habit.name }), () => commit((s) => M.setHabitDeleted(s, habit.id, false)));
+}
+
+// ---------- Gewohnheit: Formular ----------
+
+function HabitFormView([id], query) {
+  const s = getState();
+  const editing = id ? s.habits[id] : null;
+  if (id && (!editing || editing.deleted)) return notFoundView(t('notFound'), '/');
+  const cancelTo = editing ? `/habit/${id}` : '/';
+
+  const wanted = query.get('cat');
+  let selected = editing
+    ? M.categoryOf(s, editing).id
+    : [wanted, prefs.get('lastCategory')].find((c) => M.isActiveCategory(s, c)) ?? M.OTHER_ID;
+
+  const nameInput = h('input', {
+    type: 'text',
+    id: 'habit-name',
+    maxlength: M.MAX_HABIT_NAME,
+    autocomplete: 'off',
+    enterkeyhint: 'done',
+    placeholder: t('habitNamePlaceholder'),
+    value: editing?.name ?? '',
+    required: true,
+  });
+  const saveTop = h('button', { type: 'submit', form: 'habit-form', class: 'text-btn strong' }, t('save'));
+  const saveBottom = button(t('save'), null, 'primary', 'check', { type: 'submit' });
+  const updateButtons = () => {
+    const empty = !nameInput.value.trim();
+    saveTop.disabled = empty;
+    saveBottom.disabled = empty;
+  };
+  nameInput.addEventListener('input', updateButtons);
+  updateButtons();
+
+  function save(event) {
+    event.preventDefault();
+    const name = nameInput.value.trim();
+    if (!name) return;
+    if (editing) {
+      commit((st) => M.updateHabit(st, id, { name, categoryId: selected }));
+    } else {
+      commit((st) => M.addHabit(st, { name, categoryId: selected }));
+      prefs.set('lastCategory', selected);
+    }
+    back(cancelTo);
+  }
+
+  const picker = h(
+    'div',
+    { class: 'chips' },
+    M.activeCategories(s).map((c) =>
+      h(
+        'label',
+        { class: 'chip', style: { '--c': c.color } },
+        h('input', { type: 'radio', name: 'category', value: c.id, checked: c.id === selected, onchange: () => { selected = c.id; } }),
+        h('span', {}, h('span', { 'aria-hidden': 'true' }, c.icon), categoryName(c)),
+      ),
+    ),
+  );
+
+  if (!editing) setTimeout(() => nameInput.focus(), 60);
+
+  return h(
+    'div',
+    { class: 'view' },
+    topbar({
+      left: h('button', { type: 'button', class: 'text-btn', onclick: () => back(cancelTo) }, t('cancel')),
+      title: editing ? t('editHabit') : t('newHabit'),
+      right: saveTop,
+    }),
+    h(
+      'form',
+      { id: 'habit-form', class: 'form', onsubmit: save },
+      h('label', { class: 'field-label', for: 'habit-name' }, t('name')),
+      nameInput,
+      h('fieldset', {}, h('legend', { class: 'field-label' }, t('category')), picker),
+      h('div', { class: 'form-actions' }, saveBottom),
+    ),
+  );
+}
+
+// ---------- Kategorien ----------
+
+function CategoriesView() {
+  const s = getState();
+  const habits = M.activeHabits(s);
+  return h(
+    'div',
+    { class: 'view' },
+    topbar({
+      left: backButton('/settings'),
+      title: t('categories'),
+      right: iconButton('plus', t('newCategory'), () => go('/category/new'), { k: 'add' }),
+    }),
+    h(
+      'div',
+      { class: 'card list spaced' },
+      M.activeCategories(s).map((c) => {
+        const n = habits.filter((x) => M.categoryOf(s, x).id === c.id).length;
+        return h(
+          'button',
+          { type: 'button', class: 'row link', 'data-k': `cat-${c.id}`, onclick: () => go(`/category/${c.id}`) },
+          h('span', { class: 'badge', style: { '--c': c.color }, 'aria-hidden': 'true' }, c.icon),
+          h('span', { class: 'row-text' }, h('span', { class: 'row-title' }, categoryName(c)), h('span', { class: 'row-sub' }, tn('habits', n))),
+          icon('chevronRight'),
+        );
+      }),
+    ),
+    h('div', { class: 'form-actions' }, button(t('newCategory'), () => go('/category/new'), 'secondary', 'plus', { k: 'add-bottom' })),
+  );
+}
+
+function firstGrapheme(text) {
+  const s = text.trim();
+  if (!s) return '';
+  if (typeof Intl.Segmenter === 'function') {
+    const first = new Intl.Segmenter(lang, { granularity: 'grapheme' }).segment(s)[Symbol.iterator]().next();
+    return first.value?.segment ?? '';
+  }
+  return Array.from(s)[0];
+}
+
+function CategoryFormView([id]) {
+  const s = getState();
+  const editing = id ? s.categories[id] : null;
+  if (id && (!editing || editing.deleted)) return notFoundView(t('notFoundCategory'), '/categories');
+  const isDefault = !!editing?.nameKey;
+
+  let color = editing?.color ?? M.CATEGORY_COLORS[5];
+  let emoji = editing?.icon ?? '🎯';
+
+  const nameInput = h('input', {
+    type: 'text',
+    id: 'cat-name',
+    maxlength: M.MAX_CATEGORY_NAME,
+    autocomplete: 'off',
+    enterkeyhint: 'done',
+    placeholder: isDefault ? t(editing.nameKey) : t('categoryNamePlaceholder'),
+    value: editing ? categoryName(editing) : '',
+  });
+
+  const preview = h('div', { class: 'card preview' });
+  const saveTop = h('button', { type: 'submit', form: 'cat-form', class: 'text-btn strong' }, t('save'));
+  const saveBottom = button(t('save'), null, 'primary', 'check', { type: 'submit' });
+
+  function update() {
+    const name = nameInput.value.trim() || (isDefault ? t(editing.nameKey) : t('categoryNamePlaceholder'));
+    preview.replaceChildren(
+      h('span', { class: 'badge', style: { '--c': color }, 'aria-hidden': 'true' }, emoji),
+      h('span', { class: 'row-title' }, name),
+    );
+    const invalid = !isDefault && !nameInput.value.trim();
+    saveTop.disabled = invalid;
+    saveBottom.disabled = invalid;
+  }
+  nameInput.addEventListener('input', update);
+
+  const swatches = h(
+    'div',
+    { class: 'swatches' },
+    M.CATEGORY_COLORS.map((value, i) =>
+      h(
+        'label',
+        { class: 'swatch', style: { '--c': value } },
+        h('input', { type: 'radio', name: 'color', value, checked: value === color, 'aria-label': colorName(i), onchange: () => { color = value; update(); } }),
+        h('span', {}, icon('check')),
+      ),
+    ),
+  );
+
+  const emojiRadios = [];
+  const customInput = h('input', {
+    type: 'text',
+    id: 'cat-emoji',
+    class: 'emoji-input',
+    maxlength: 16,
+    autocomplete: 'off',
+    placeholder: t('customEmojiPlaceholder'),
+    value: M.CATEGORY_EMOJIS.includes(emoji) ? '' : emoji,
+  });
+  customInput.addEventListener('input', () => {
+    const g = firstGrapheme(customInput.value);
+    if (!g) return;
+    emoji = g;
+    for (const r of emojiRadios) r.checked = r.value === g;
+    update();
+  });
+  const emojis = h(
+    'div',
+    { class: 'emojis' },
+    M.CATEGORY_EMOJIS.map((value) => {
+      const radio = h('input', {
+        type: 'radio',
+        name: 'emoji',
+        value,
+        checked: value === emoji,
+        onchange: () => {
+          emoji = value;
+          customInput.value = '';
+          update();
+        },
+      });
+      emojiRadios.push(radio);
+      return h('label', { class: 'emoji-opt' }, radio, h('span', {}, value));
+    }),
+  );
+
+  function save(event) {
+    event.preventDefault();
+    const typed = nameInput.value.trim();
+    if (editing) {
+      const name = isDefault && (!typed || typed === t(editing.nameKey)) ? undefined : typed;
+      if (!name && !isDefault) return;
+      commit((st) => M.updateCategory(st, id, { name, color, icon: emoji }));
+    } else {
+      if (!typed) return;
+      commit((st) => M.addCategory(st, { name: typed, color, icon: emoji }));
+    }
+    back('/categories');
+  }
+
+  function remove() {
+    const name = categoryName(editing);
+    let moved = [];
+    commit((st) => {
+      const result = M.deleteCategory(st, id);
+      moved = result.moved;
+      return result.state;
+    });
+    back('/categories');
+    toast(t('categoryDeleted', { name }), () => commit((st) => M.restoreCategory(st, id, moved)));
+  }
+
+  update();
+  if (!editing) setTimeout(() => nameInput.focus(), 60);
+  const otherName = categoryName(s.categories[M.OTHER_ID]);
+
+  return h(
+    'div',
+    { class: 'view' },
+    topbar({
+      left: h('button', { type: 'button', class: 'text-btn', onclick: () => back('/categories') }, t('cancel')),
+      title: editing ? t('editCategory') : t('newCategory'),
+      right: saveTop,
+    }),
+    h(
+      'form',
+      { id: 'cat-form', class: 'form', onsubmit: save },
+      preview,
+      h('label', { class: 'field-label', for: 'cat-name' }, t('name')),
+      nameInput,
+      h('fieldset', {}, h('legend', { class: 'field-label' }, t('color')), swatches),
+      h(
+        'fieldset',
+        {},
+        h('legend', { class: 'field-label' }, t('icon')),
+        emojis,
+        h('label', { class: 'field-label small', for: 'cat-emoji' }, t('customEmoji')),
+        customInput,
+      ),
+      h('div', { class: 'form-actions' }, saveBottom),
+    ),
+    editing && id === M.OTHER_ID ? h('p', { class: 'group-hint' }, t('otherCategoryHint')) : null,
+    editing && id !== M.OTHER_ID
+      ? h(
+          'div',
+          { class: 'danger-zone' },
+          button(t('deleteCategory'), remove, 'danger', 'trash', { k: 'delete' }),
+          h('p', { class: 'group-hint' }, t('deleteCategoryHint', { other: otherName })),
+        )
+      : null,
+  );
+}
+
+// ---------- Einstellungen ----------
+
+function SettingsView() {
+  const st = syncStatus();
+  const version = `${APP_VERSION} (${BUILD.startsWith('__') ? 'dev' : BUILD})`;
+  return h(
+    'div',
+    { class: 'view' },
+    topbar({ left: backButton('/'), title: t('settings') }),
+    group(null, h('div', { class: 'card list' }, linkRow('grid', t('manageCategories'), () => go('/categories'), 'categories'))),
+    group(t('dropbox'), dropboxCard(st)),
+    group(
+      t('data'),
+      h(
+        'div',
+        { class: 'card list' },
+        linkRow('download', t('exportData'), exportData, 'export', h('span')),
+        linkRow('upload', t('importData'), pickImportFile, 'import', h('span')),
+      ),
+      t('exportHint'),
+    ),
+    isStandalone() ? null : group(t('installApp'), h('div', { class: 'card pad' }, installInstructions())),
+    group(
+      t('about'),
+      h(
+        'div',
+        { class: 'card list' },
+        linkRow('shield', t('privacy'), () => go('/privacy'), 'privacy'),
+        h('div', { class: 'row static' }, h('span', { class: 'row-icon' }, icon('info')), h('span', { class: 'row-text' }, h('span', { class: 'row-title' }, t('version'))), h('span', { class: 'muted' }, version)),
+      ),
+    ),
+    h('div', { class: 'danger-zone' }, button(t('deleteAllData'), deleteAllData, 'danger', 'trash', { k: 'delete-all' })),
+  );
+}
+
+function syncErrorText(err) {
+  if (!err) return '';
+  if (err.invalidRemote) return t('dropboxRemoteInvalid');
+  if (err.auth) return t('dropboxExpired');
+  if (err instanceof TypeError) return t('dropboxNetwork');
+  return err.message;
+}
+
+function dropboxCard(st) {
+  if (!st.configured) return h('div', { class: 'card pad' }, h('p', { class: 'muted' }, t('dropboxNotConfigured')));
+  if (!st.connected) {
+    return h(
+      'div',
+      { class: 'card pad' },
+      h('p', {}, t('dropboxIntro')),
+      button(t('dropboxConnect'), async () => location.assign(await dbx.authUrl()), 'primary', 'cloud', { k: 'dbx-connect' }),
+      h('button', { type: 'button', class: 'text-btn small', 'data-k': 'dbx-manual', onclick: () => go('/dropbox-code') }, t('dropboxManualLink')),
+    );
+  }
+  const status =
+    st.phase === 'syncing'
+      ? t('dropboxSyncing')
+      : st.phase === 'offline'
+        ? t('dropboxOffline')
+        : st.phase === 'error'
+          ? t('dropboxError', { error: syncErrorText(st.error) })
+          : st.lastSync
+            ? t('dropboxLastSync', { time: timeOrDate(st.lastSync) })
+            : '';
+  return h(
+    'div',
+    { class: 'card pad' },
+    h('p', { class: 'sync-who' }, icon('cloud'), h('strong', {}, st.account ? t('dropboxConnectedAs', { name: st.account }) : t('dropboxConnectedPlain'))),
+    h('p', { class: `muted${st.phase === 'error' ? ' error' : ''}`, role: 'status' }, status),
+    h(
+      'div',
+      { class: 'btn-row' },
+      button(t('dropboxSyncNow'), manualSync, 'tinted', 'refresh', { k: 'dbx-sync', disabled: st.phase === 'syncing' }),
+      button(t('dropboxDisconnect'), disconnectDropbox, 'tinted', null, { k: 'dbx-disconnect' }),
+    ),
+  );
+}
+
+async function manualSync() {
+  const ok = await syncNow();
+  toast(ok ? t('dropboxSynced') : t('dropboxError', { error: syncErrorText(syncStatus().error) || '–' }));
+}
+
+async function disconnectDropbox() {
+  const ok = await confirmDialog({
+    title: t('dropboxDisconnectTitle'),
+    text: t('dropboxDisconnectText'),
+    actions: [
+      { label: t('cancel'), value: false },
+      { label: t('dropboxDisconnect'), value: true, kind: 'danger' },
+    ],
+  });
+  if (!ok) return;
+  await dbx.disconnect();
+  toast(t('dropboxDisconnected'));
+  refresh();
+}
+
+async function afterConnect() {
+  toast(t('dropboxConnected'));
+  try {
+    const name = await dbx.fetchAccountName();
+    if (name) dbx.updateAuth({ name });
+  } catch {
+    // Name ist nur Komfort
+  }
+  refresh();
+  await syncNow();
+  refresh();
+}
+
+function DropboxCodeView() {
+  const link = h('a', { class: 'btn primary', target: '_blank', rel: 'noopener', 'aria-disabled': 'true' }, icon('cloud'), h('span', {}, t('dropboxOpenLogin')));
+  dbx.authUrl({ manual: true }).then((url) => {
+    link.href = url;
+    link.removeAttribute('aria-disabled');
+  });
+  const codeInput = h('input', { type: 'text', id: 'dbx-code', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'go' });
+  const submit = button(t('dropboxCodeSubmit'), null, 'primary', 'check', { type: 'submit' });
+  async function onSubmit(event) {
+    event.preventDefault();
+    if (!codeInput.value.trim()) return;
+    submit.disabled = true;
+    try {
+      await dbx.completeManual(codeInput.value);
+      replace('/settings');
+      await afterConnect();
+    } catch (err) {
+      submit.disabled = false;
+      toast(t('dropboxAuthFailed', { error: err.message }));
+    }
+  }
+  return h(
+    'div',
+    { class: 'view' },
+    topbar({ left: backButton('/settings'), title: t('dropboxManualTitle') }),
+    h('section', { class: 'card pad' }, h('p', {}, t('dropboxManualSteps')), link),
+    h(
+      'form',
+      { class: 'form', onsubmit: onSubmit },
+      h('label', { class: 'field-label', for: 'dbx-code' }, t('dropboxCode')),
+      codeInput,
+      h('div', { class: 'form-actions' }, submit),
+    ),
+  );
+}
+
+// ---------- Export / Import ----------
+
+async function exportData() {
+  const text = JSON.stringify({ ...getState(), exportedAt: new Date().toISOString() }, null, 1);
+  const name = `tagwerk-backup-${todayKey()}.json`;
+  const file = new File([text], name, { type: 'application/json' });
+  if (isTouch() && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: name });
+      return;
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+      // sonst: normaler Download
+    }
+  }
+  const url = URL.createObjectURL(file);
+  const a = h('a', { href: url, download: name, class: 'sr-only' });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  toast(t('exportDone'));
+}
+
+function pickImportFile() {
+  document.querySelectorAll('input.import-picker').forEach((el) => el.remove());
+  const input = h('input', { type: 'file', accept: '.json,application/json', class: 'import-picker sr-only' });
+  input.addEventListener('change', () => {
+    const file = input.files?.[0];
+    input.remove();
+    if (file) file.text().then(importText);
+  });
+  document.body.append(input);
+  input.click();
+}
+
+async function importText(text) {
+  let data;
+  try {
+    data = M.sanitize(JSON.parse(text));
+  } catch {
+    toast(t('importFailed'));
+    return;
+  }
+  const choice = await confirmDialog({
+    title: t('importTitle'),
+    text: [t('importText', { habits: tn('habits', M.activeHabits(data).length) }), t('importChoice')],
+    actions: [
+      { label: t('cancel'), value: null },
+      { label: t('replace'), value: 'replace', kind: 'danger-soft' },
+      { label: t('merge'), value: 'merge', kind: 'primary' },
+    ],
+  });
+  if (!choice) return;
+  commit((s) => (choice === 'merge' ? M.merge(s, data) : M.importReplace(data)));
+  toast(t('importDone'));
+}
+
+async function deleteAllData() {
+  const ok = await confirmDialog({
+    title: t('deleteAllConfirmTitle'),
+    text: [t('deleteAllConfirmText'), dbx.isConnected() ? t('deleteAllSyncNote') : null],
+    actions: [
+      { label: t('cancel'), value: false },
+      { label: t('deleteAllData'), value: true, kind: 'danger' },
+    ],
+  });
+  if (!ok) return;
+  commit(() => M.resetAll());
+  prefs.set('lastCategory', undefined);
+  ui.day = ui.today;
+  toast(t('dataDeleted'));
+  replace('/');
+}
+
+// ---------- Datenschutz ----------
+
+function PrivacyView() {
+  return h(
+    'div',
+    { class: 'view' },
+    topbar({ left: backButton('/settings'), title: t('privacy') }),
+    h('article', { class: 'card pad prose' }, privacySections().map(([title, text]) => [h('h2', {}, title), h('p', {}, text)])),
+  );
+}
+
+// ---------- Start ----------
+
+function checkDay() {
+  const now = todayKey();
+  if (now === ui.today) return;
+  if (ui.day === ui.today) ui.day = now;
+  ui.today = now;
+  refresh();
+}
+
+function start() {
+  document.documentElement.lang = lang;
+  loadState();
+  onPersistError(() => toast(t('storageFull')));
+  subscribe((source) => {
+    if (source === 'local') scheduleSync();
+    refresh();
+  });
+  onSyncStatus(() => {
+    if (current.path === '/settings') refresh();
+  });
+
+  const redirect = dbx.pendingRedirect();
+  if (redirect) history.replaceState(null, '', `${location.pathname}#/settings`);
+  route('initial');
+
+  if (redirect) {
+    dbx.completeRedirect(redirect).then(afterConnect, (err) =>
+      toast(err.cancelled ? t('dropboxCancelled') : t('dropboxAuthFailed', { error: err.message })),
+    );
+  } else {
+    syncNow();
+  }
+
+  setInterval(checkDay, 60_000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      checkDay();
+      syncNow();
+    } else if (hasPendingSync()) {
+      syncNow();
+    }
+  });
+  addEventListener('online', () => syncNow());
+  addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    ui.installPrompt = event;
+    refresh();
+  });
+  addEventListener('appinstalled', () => {
+    ui.installPrompt = null;
+    refresh();
+  });
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+start();
