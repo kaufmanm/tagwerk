@@ -1430,7 +1430,15 @@ function PrivacyView() {
     'div',
     { class: 'view' },
     topbar({ left: backButton('/settings'), title: t('privacy') }),
-    h('article', { class: 'card pad prose' }, privacySections().map(([title, text]) => [h('h2', {}, title), h('p', {}, text)])),
+    h(
+      'article',
+      { class: 'card pad prose' },
+      privacySections().map(([title, text, link]) => [
+        h('h2', {}, title),
+        h('p', {}, text),
+        link ? h('p', {}, h('a', { href: link.href, target: '_blank', rel: 'noopener' }, link.label)) : null,
+      ]),
+    ),
   );
 }
 

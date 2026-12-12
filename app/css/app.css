@@ -1411,6 +1411,12 @@ input.target-input:focus {
   margin-top: 4px !important;
 }
 
+.prose a {
+  color: var(--accent);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .prose p {
   margin: 0 !important;
 }

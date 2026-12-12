@@ -1,7 +1,9 @@
-import { CONTACT_EMAIL, OPERATOR, OPERATOR_ADDRESS, RESPONSIBLE } from './config.js';
+import { CONTACT_EMAIL, OPERATOR, OPERATOR_ADDRESS, RESPONSIBLE, SOURCE_URL } from './config.js';
 import { lang } from './i18n.js';
 
+/** Abschnitte als [Titel, Text, Link?]; Link = { href, label }. */
 export function privacySections() {
+  const source = SOURCE_URL ? { href: SOURCE_URL, label: SOURCE_URL.replace(/^https:\/\//, '') } : null;
   const contact = [RESPONSIBLE || OPERATOR, OPERATOR_ADDRESS, CONTACT_EMAIL].filter(Boolean).join(', ');
   const who = lang === 'de' ? `Die ${OPERATOR || 'Betreiberin'}` : OPERATOR || 'The operator';
   if (lang === 'de') {
@@ -15,7 +17,7 @@ export function privacySections() {
       ['Löschen', 'Einzelne Einträge löschst du in der App, alles über Einstellungen → „Alle Daten löschen“ oder indem du die Website-Daten im Browser entfernst. Ist Dropbox verbunden, wird auch die Datei dort geleert.'],
       ['Deine Rechte', 'Nach dem anwendbaren Datenschutzrecht (Schweizer DSG, EU-DSGVO) hast du u. a. das Recht auf Auskunft, Berichtigung, Löschung und Beschwerde bei einer Datenschutz-Aufsichtsbehörde. Da wir keine Daten über dich speichern, liegen uns in der Regel keine vor.'],
       ['Haftung', `Tagwerk ist kostenlos und wird ohne Gewähr bereitgestellt. ${who} übernimmt keine Gewähr für Verfügbarkeit, Fehlerfreiheit oder den Erhalt deiner Daten und haftet für Schäden aus der Nutzung nur, soweit dies gesetzlich zwingend vorgeschrieben ist. Du bist selbst für die Sicherung deiner Daten verantwortlich, z. B. mit „Daten exportieren“ oder dem Dropbox-Sync.`],
-      ['Open Source', `Der Quellcode steht unter der MIT-Lizenz (© ${OPERATOR || 'Tagwerk'}). Die Lizenz enthält einen eigenen Gewährleistungs- und Haftungsausschluss.`],
+      ['Open Source', 'Tagwerk ist Open Source unter der MIT-Lizenz: Alle dürfen den Quellcode frei nutzen, ändern und weitergeben, auch kommerziell. Die Lizenz enthält einen eigenen Gewährleistungs- und Haftungsausschluss.', source],
     ].filter(Boolean);
   }
   return [
@@ -28,6 +30,6 @@ export function privacySections() {
     ['Deletion', 'Delete single entries in the app, everything via Settings → “Delete all data”, or by clearing the site data in your browser. If Dropbox is connected, the file there is emptied too.'],
     ['Your rights', 'Under applicable data protection law (Swiss FADP, EU GDPR) you have, among others, the right of access, rectification, erasure and to lodge a complaint with a data protection authority. As we do not store data about you, we usually hold none.'],
     ['Liability', `Tagwerk is free and provided “as is”. ${who} gives no warranty for availability, correctness or the preservation of your data and is liable for damage arising from its use only where mandatory law requires. You are responsible for backing up your data, e.g. with “Export data” or Dropbox sync.`],
-    ['Open source', `The source code is licensed under the MIT License (© ${OPERATOR || 'Tagwerk'}). The license contains its own disclaimer of warranty and liability.`],
+    ['Open source', 'Tagwerk is open source under the MIT License: anyone may use, modify and share the source code freely, including commercially. The license contains its own disclaimer of warranty and liability.', source],
   ].filter(Boolean);
 }
