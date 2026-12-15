@@ -18,6 +18,6 @@ export const OPERATOR_URL = 'https://deepdb.ch';
 export const OPERATOR_ADDRESS = '';
 export const CONTACT_EMAIL = '';
 
-export const APP_VERSION = '1.6.0';
+export const APP_VERSION = '1.7.0';
 /** Wird beim Deployment durch den Commit-Hash ersetzt. */
 export const BUILD = '__BUILD__';

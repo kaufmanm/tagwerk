@@ -5,12 +5,13 @@ import { dateWithWeekday, dayMonth, dayNumber, monthTitle, timeOrDate, weekdayHe
 import { categoryName, colorName, firstWeekday, lang, locale, t, tn } from './i18n.js';
 import * as M from './model.js';
 import { privacySections } from './privacy.js';
-import { bestStreak, currentStreak } from './stats.js';
+import { bestStreak, bestWeekStreak, currentStreak, currentWeekStreak } from './stats.js';
 import { commit, getState, hasNewerData, loadState, onPersistError, subscribe } from './store.js';
 import { hasPendingSync, onSyncStatus, POLL_INTERVAL, pollSync, scheduleSync, syncNow, syncStatus } from './sync.js';
-import { button, confirmDialog, h, icon, iconButton, sortable, toast, vibrate } from './ui.js';
+import { button, confirmDialog, dragBetween, h, icon, iconButton, sortable, toast, vibrate } from './ui.js';
 
 const root = document.getElementById('app');
+M.setWeekStart(firstWeekday);
 
 // ---------- Kleine Helfer ----------
 
@@ -55,7 +56,17 @@ const ui = {
   flushNote: null, // speichert eine gerade getippte Notiz sofort (z. B. wenn die App in den Hintergrund geht)
 };
 
-const TYPE_ICONS = { todo: 'circle', avoid: 'ban', count: 'hash', subgoals: 'list', sum: 'sigma' };
+const TYPE_ICONS = { todo: 'circle', weekly: 'calendar', avoid: 'ban', count: 'hash', subgoals: 'list', sum: 'sigma' };
+
+/** Serie einer Gewohnheit: bei Wochenzielen in Wochen, sonst in Tagen. */
+function streakOf(s, habit) {
+  if (M.habitType(habit) === 'weekly') {
+    const weeks = M.reachedWeeks(s, habit, ui.today);
+    return { n: currentWeekStreak(weeks, M.weekOf(ui.today)), best: bestWeekStreak(weeks), unit: 'weeks' };
+  }
+  const days = M.doneDays(s, habit, ui.today);
+  return { n: currentStreak(days, ui.today), best: bestStreak(days), unit: 'days' };
+}
 
 /** Menge mit Einheit, z. B. „2,5 dl“. */
 function fmtAmount(n, unit) {
@@ -218,15 +229,16 @@ function TodayView() {
   });
 
   const collapsed = collapsedGroups();
-  const sections = M.activeCategories(s).map((c) => {
+  const shownCats = M.activeCategories(s).filter((c) => habits.some((x) => M.categoryOf(s, x).id === c.id));
+  const lists = Object.fromEntries(shownCats.map((c) => [c.id, habits.filter((x) => M.categoryOf(s, x).id === c.id).map((x) => x.id)]));
+  const sections = shownCats.map((c) => {
     const list = habits.filter((x) => M.categoryOf(s, x).id === c.id);
-    if (!list.length) return null;
     const doneHere = list.filter((x) => M.isDone(s, x, day)).length;
     const closed = collapsed.has(c.id);
     const listId = `list-${c.id}`;
     return h(
       'section',
-      { class: `group${closed ? ' collapsed' : ''}${doneHere === list.length ? ' complete' : ''}`, style: { '--c': c.color } },
+      { class: `group${closed ? ' collapsed' : ''}${doneHere === list.length ? ' complete' : ''}`, style: { '--c': c.color }, 'data-group': c.id },
       h(
         'h2',
         { class: 'group-title' },
@@ -245,21 +257,40 @@ function TodayView() {
           h('span', { class: 'count' }, h('span', { 'aria-hidden': 'true' }, `${doneHere}/${list.length}`), h('span', { class: 'sr-only' }, t('doneOf', { done: doneHere, total: list.length }))),
           icon('chevronRight'),
         ),
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'group-add',
-            'aria-label': t('addHabitTo', { name: categoryName(c) }),
-            'data-k': `grpadd-${c.id}`,
-            onclick: () => go(`/habit/new?cat=${c.id}`),
-          },
-          icon('plus'),
-        ),
+        closed
+          ? null
+          : h(
+              'button',
+              {
+                type: 'button',
+                class: 'group-add',
+                'aria-label': t('addHabitTo', { name: categoryName(c) }),
+                'data-k': `grpadd-${c.id}`,
+                onclick: () => go(`/habit/new?cat=${c.id}`),
+              },
+              icon('plus'),
+            ),
+        shownCats.length > 1 ? gripButton(categoryName(c), `gripc-${c.id}`, 'group-grip') : null,
       ),
-      habitList(s, list, day, { id: listId, hidden: closed }),
+      habitList(s, list, day, { id: listId, hidden: closed, 'data-cat': c.id }, habits.length > 1),
     );
   });
+  const groupsEl = h('div', { class: 'groups' }, sections);
+  if (shownCats.length > 1) {
+    sortable(groupsEl, { items: 'section.group', handle: '.group-grip', onMove: (from, to) => moveInList('categories', shownCats.map((c) => c.id), from, to), ...dragHooks });
+  }
+  if (habits.length > 1) {
+    dragBetween(groupsEl, {
+      group: 'section.group',
+      header: '.group-title',
+      list: '.list',
+      items: '.item',
+      handle: '.habit-grip',
+      onDrop: (id, fromCat, toCat, index) => moveHabit(id, fromCat, toCat, index, lists),
+      ...dragHooks,
+    });
+    groupsEl.addEventListener('keydown', (event) => habitGripKey(event, lists, shownCats));
+  }
 
   return h(
     'div',
@@ -269,30 +300,70 @@ function TodayView() {
     appNotice(),
     weekStrip(s, habits),
     installHint(),
-    habits.length ? [progressCard(done, habits.length), sections] : emptyState(),
+    habits.length ? [progressCard(done, habits.length), groupsEl] : emptyState(),
     h('p', { class: 'footnote' }, syncStatus().connected ? t('syncedFooter') : t('localOnly')),
   );
 }
 
-/** Gewohnheiten einer Kategorie; mit mehr als einer lässt sich die Reihenfolge am Griff ≡ ändern. */
-function habitList(s, list, day, attrs) {
-  const sortableList = list.length > 1;
-  const el = h(
+/** Gewohnheiten einer Kategorie; am Griff ≡ verschiebbar, auch in eine andere Kategorie. */
+function habitList(s, list, day, attrs, withGrip) {
+  return h(
     'div',
     { class: 'card list', ...attrs },
     list.map((x) =>
       h(
         'div',
-        { class: 'item' },
-        habitRow(s, x, day, sortableList),
+        { class: 'item', 'data-id': x.id },
+        habitRow(s, x, day, withGrip),
         ['subgoals', 'sum'].includes(M.habitType(x)) ? subgoalList(s, x, day) : null,
       ),
     ),
   );
-  if (sortableList) {
-    sortable(el, { items: '.item', handle: '.row-grip', onMove: (from, to) => moveInList('habits', list.map((x) => x.id), from, to), ...dragHooks });
+}
+
+/** Gewohnheit an Position `index` der Kategorie `toCat` setzen (ggf. Kategorie wechseln), mit Rückgängig. */
+function moveHabit(id, fromCat, toCat, index, lists) {
+  const habit = getState().habits[id];
+  if (!habit) return;
+  const ids = (lists[toCat] || []).filter((x) => x !== id);
+  ids.splice(Math.min(index, ids.length), 0, id);
+  const oldIndex = (lists[fromCat] || []).indexOf(id);
+  commit((s) => M.moveItem(toCat === fromCat ? s : M.updateHabit(s, id, { categoryId: toCat }), 'habits', ids, id));
+  vibrate(8);
+  if (toCat !== fromCat) {
+    const cat = getState().categories[toCat];
+    const back = { ...lists, [toCat]: ids };
+    toast(t('habitMovedTo', { name: habit.name, category: cat ? categoryName(cat) : '' }), () => moveHabit(id, toCat, fromCat, oldIndex, back));
   }
-  return el;
+}
+
+/** Pfeiltasten auf dem Griff: eine Position nach oben/unten, am Rand in die Nachbarkategorie. */
+function habitGripKey(event, lists, cats) {
+  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+  const grip = event.target.closest?.('.habit-grip');
+  const id = grip?.closest('.item')?.dataset.id;
+  if (!id) return;
+  event.preventDefault();
+  const order = cats.map((c) => c.id);
+  const cat = order.find((c) => lists[c].includes(id));
+  const index = lists[cat].indexOf(id);
+  const up = event.key === 'ArrowUp';
+  let toCat = cat;
+  let to = up ? index - 1 : index + 1;
+  if (to < 0 || to >= lists[cat].length) {
+    toCat = order[order.indexOf(cat) + (up ? -1 : 1)];
+    if (!toCat) return;
+    to = up ? lists[toCat].length : 0;
+  } else if (!up) {
+    to = index + 1; // nach dem Entfernen rückt alles eins nach oben
+  }
+  // Eingeklappte Zielkategorie aufklappen, damit der Fokus auf dem Griff bleibt
+  const closed = collapsedGroups();
+  if (closed.delete(toCat)) prefs.set('collapsed', closed.size ? [...closed] : undefined);
+  ui.suppressRefresh = true;
+  moveHabit(id, cat, toCat, to, lists);
+  ui.suppressRefresh = false;
+  draw();
 }
 
 // ---------- Kategorien ein-/ausklappen (pro Gerät gemerkt) ----------
@@ -393,9 +464,9 @@ function progressCard(done, total) {
   );
 }
 
-function streakText(streak) {
+function streakText(streak, unit = 'days') {
   return streak > 0
-    ? h('span', {}, h('span', { 'aria-hidden': 'true' }, '🔥 '), h('span', { class: 'sr-only' }, `${t('currentStreak')}: `), tn('days', streak))
+    ? h('span', {}, h('span', { 'aria-hidden': 'true' }, '🔥 '), h('span', { class: 'sr-only' }, `${t('currentStreak')}: `), tn(unit, streak))
     : null;
 }
 
@@ -407,15 +478,18 @@ function counterRing(n, target, done, label = String(n)) {
 function habitRow(s, x, day, withGrip = false) {
   const type = M.habitType(x);
   const done = M.isDone(s, x, day);
-  const streak = currentStreak(M.doneDays(s, x, ui.today), ui.today);
-  const n = type === 'count' ? M.getCount(s, x.id, day) : 0;
+  // Wochenziel: Kästchen zeigt „heute gemacht“; erledigt für den Tag kann es auch durchs Wochenziel sein.
+  const on = type === 'weekly' ? M.isChecked(s, x.id, day) : done;
+  const streak = streakOf(s, x);
+  const n = type === 'count' ? M.getCount(s, x.id, day) : type === 'weekly' ? M.weekCount(s, x.id, day) : 0;
   const total = type === 'sum' ? M.daySum(s, x.id, day) : 0;
   const target = x.target ?? 1;
 
   const sub = [];
   if (type === 'count') sub.push(h('span', {}, t('countOf', { n, target })));
   if (type === 'sum') sub.push(h('span', {}, t('sumOf', { total: fmtAmount(total), target: fmtAmount(target, x.unit) })));
-  const streakEl = streakText(streak);
+  if (type === 'weekly') sub.push(h('span', {}, n >= target ? t('weekReached') : t('weekOf', { n, target })));
+  const streakEl = streakText(streak.n, streak.unit);
   if (streakEl) sub.push(streakEl);
   const subLine = sub.length ? h('span', { class: 'row-sub' }, sub.flatMap((el, i) => (i ? [' · ', el] : [el]))) : null;
 
@@ -452,17 +526,17 @@ function habitRow(s, x, day, withGrip = false) {
             type: 'button',
             class: 'row-main',
             role: 'checkbox',
-            'aria-checked': String(done),
+            'aria-checked': String(on),
             'data-k': `chk-${x.id}`,
             onclick: () => toggleDone(x, day),
           },
           checkCircle(),
-          h('span', { class: 'row-text' }, h('span', { class: 'row-title' }, x.name), sub.length ? h('span', { class: 'row-sub' }, sub) : null),
+          h('span', { class: 'row-text' }, h('span', { class: 'row-title' }, x.name), subLine),
         );
 
   return h(
     'div',
-    { class: `row habit type-${type}${done ? ' on' : ''}${ui.popId === `${x.id}|${day}` ? ' pop' : ''}` },
+    { class: `row habit type-${type}${on ? ' on' : ''}${type === 'weekly' && done && !on ? ' week-done' : ''}${ui.popId === `${x.id}|${day}` ? ' pop' : ''}` },
     main,
     type === 'count' && n > 0
       ? h('button', { type: 'button', class: 'row-more', 'aria-label': t('countMinus', { name: x.name }), 'data-k': `minus-${x.id}`, onclick: () => changeCount(x, day, -1) }, icon('minus'))
@@ -490,12 +564,19 @@ function habitRow(s, x, day, withGrip = false) {
 }
 
 function toggleDone(habit, day) {
-  const was = M.isDone(getState(), habit, day);
+  const type = M.habitType(habit);
+  const was = type === 'weekly' ? M.isChecked(getState(), habit.id, day) : M.isDone(getState(), habit, day);
   ui.popId = was ? null : `${habit.id}|${day}`;
   commit((s) => M.setCheck(s, habit.id, day, !was));
   vibrate(was ? 8 : 15);
-  const key = M.habitType(habit) === 'avoid' ? (was ? 'avoidBroken' : 'avoidKept') : was ? 'unchecked' : 'checked';
-  toast(t(key, { name: habit.name }), () => commit((s) => M.setCheck(s, habit.id, day, was)));
+  const undo = () => commit((s) => M.setCheck(s, habit.id, day, was));
+  if (type === 'weekly') {
+    const n = M.weekCount(getState(), habit.id, day);
+    toast(t(was ? 'unchecked' : 'weekChecked', { name: habit.name, n, target: habit.target ?? 1 }), undo);
+    return;
+  }
+  const key = type === 'avoid' ? (was ? 'avoidBroken' : 'avoidKept') : was ? 'unchecked' : 'checked';
+  toast(t(key, { name: habit.name }), undo);
 }
 
 function changeCount(habit, day, delta) {
@@ -876,6 +957,7 @@ function HabitDetailView([id]) {
   const c = M.categoryOf(s, habit);
   const type = M.habitType(habit);
   const days = M.doneDays(s, habit, ui.today);
+  const streak = streakOf(s, habit);
   const now = fromKey(ui.today);
   if (ui.month?.id !== id) ui.month = { id, y: now.getFullYear(), m: now.getMonth() };
   const { y, m } = ui.month;
@@ -954,7 +1036,9 @@ function HabitDetailView([id]) {
           icon(TYPE_ICONS[type]),
           type === 'count'
             ? `${t('type_count')} · ${t('perDay', { n: habit.target ?? 1 })}`
-            : type === 'sum'
+            : type === 'weekly'
+              ? `${t('type_weekly')} · ${t('timesPerWeek', { n: habit.target ?? 1 })}`
+              : type === 'sum'
               ? `${t('type_sum')} · ${t('perDay', { n: fmtAmount(habit.target ?? 1, habit.unit) })}`
               : t(`type_${type}`),
         ),
@@ -965,8 +1049,8 @@ function HabitDetailView([id]) {
     h(
       'div',
       { class: 'stats' },
-      stat(t('currentStreak'), tn('days', currentStreak(days, ui.today))),
-      stat(t('bestStreak'), tn('days', bestStreak(days))),
+      stat(t('currentStreak'), tn(streak.unit, streak.n)),
+      stat(t('bestStreak'), tn(streak.unit, streak.best)),
       stat(t('total'), String(days.size)),
     ),
     group(t('history'), calendar, t(type === 'count' ? 'historyHintCount' : type === 'sum' ? 'historyHintSum' : 'historyHint')),
@@ -1046,7 +1130,7 @@ function HabitFormView([id], query) {
   if (draft && M.isActiveCategory(s, draft.categoryId)) selected = draft.categoryId;
   let type = draft?.type ?? (editing ? M.habitType(editing) : 'todo');
   let target = draft?.target ?? editing?.target ?? 3;
-  const hasTarget = (kind) => kind === 'count' || kind === 'sum';
+  const hasTarget = (kind) => kind === 'count' || kind === 'sum' || kind === 'weekly';
 
   const nameInput = h('input', {
     type: 'text',
@@ -1111,7 +1195,8 @@ function HabitFormView([id], query) {
   const clampTarget = (value) => {
     const n = M.cleanAmount(value) ?? 0;
     if (type === 'sum') return n > 0 ? n : 1;
-    return Math.min(M.MAX_TARGET, Math.max(1, Math.round(n) || 1));
+    const max = type === 'weekly' ? M.MAX_PER_WEEK : M.MAX_TARGET;
+    return Math.min(max, Math.max(1, Math.round(n) || 1));
   };
   const setTarget = (value) => {
     target = clampTarget(value);
@@ -1132,10 +1217,12 @@ function HabitFormView([id], query) {
     value: draft?.unit ?? editing?.unit ?? '',
   });
   const unitField = h('div', { class: 'unit-field', hidden: type !== 'sum' }, h('label', { class: 'field-label', for: 'habit-unit' }, t('unit')), unitInput);
+  const targetLabelText = () => t(type === 'weekly' ? 'timesPerWeekLabel' : 'dailyTarget');
+  const targetLabel = h('label', { class: 'field-label', for: 'habit-target' }, targetLabelText());
   const targetField = h(
     'div',
     { class: 'target-field', hidden: !hasTarget(type) },
-    h('label', { class: 'field-label', for: 'habit-target' }, t('dailyTarget')),
+    targetLabel,
     h(
       'div',
       { class: 'stepper' },
@@ -1161,6 +1248,7 @@ function HabitFormView([id], query) {
             type = value;
             targetField.hidden = !hasTarget(type);
             unitField.hidden = type !== 'sum';
+            targetLabel.textContent = targetLabelText();
             setTarget(target);
           },
         }),

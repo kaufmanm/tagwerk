@@ -193,3 +193,37 @@ test('Summe: Mengen addieren, Einheit, Ziel, Bearbeiten, letzte Einträge, Sync'
   assert.equal(clean.subgoals.h['2026-12-16'].z.deleted, true);
   assert.equal(clean.habits.h.unit.length, M.MAX_UNIT);
 });
+
+test('Wochenziel: x-mal pro Woche, Wochenbeginn, Tagesstatus, Wochenserie', async () => {
+  const { currentWeekStreak, bestWeekStreak } = await import('../app/js/stats.js');
+  M.setWeekStart(1); // Montag
+  assert.equal(M.weekOf('2026-12-16'), '2026-12-14', 'Mittwoch → Montag');
+  assert.equal(M.weekOf('2026-12-14'), '2026-12-14');
+  assert.equal(M.weekOf('2026-12-13'), '2026-12-07', 'Sonntag gehört zur Vorwoche');
+  let s = M.addHabit(M.emptyState(), { id: 'h', name: 'Sport', categoryId: 'fitness', type: 'weekly', target: 9 }, 1);
+  assert.equal(s.habits.h.target, M.MAX_PER_WEEK, 'höchstens 7');
+  s = M.updateHabit(s, 'h', { target: 2 }, 2);
+  const h = () => s.habits.h;
+  s = M.setCheck(s, 'h', '2026-12-14', true, 3);
+  assert.equal(M.isDone(s, h(), '2026-12-14'), true, 'heute gemacht');
+  assert.equal(M.isDone(s, h(), '2026-12-15'), false, 'Ziel noch nicht erreicht, heute nicht gemacht');
+  s = M.setCheck(s, 'h', '2026-12-16', true, 4);
+  assert.equal(M.weekCount(s, 'h', '2026-12-16'), 2);
+  assert.equal(M.isDone(s, h(), '2026-12-17'), true, 'Wochenziel erreicht → restliche Tage erledigt');
+  assert.equal(M.isDone(s, h(), '2026-12-15'), false, 'zählt nur bis zum jeweiligen Tag');
+  assert.equal(M.isDone(s, h(), '2026-12-21'), false, 'neue Woche beginnt bei 0');
+  // Vorwochen: 30.11. erreicht, 7.12. erreicht, laufende Woche erreicht
+  for (const d of ['2026-11-30', '2026-12-02', '2026-12-08', '2026-12-13']) s = M.setCheck(s, 'h', d, true, 5);
+  const weeks = M.reachedWeeks(s, h(), '2026-12-17');
+  assert.deepEqual([...weeks].sort(), ['2026-11-30', '2026-12-07', '2026-12-14']);
+  assert.equal(currentWeekStreak(weeks, '2026-12-14'), 3);
+  assert.equal(currentWeekStreak(M.reachedWeeks(s, h(), '2026-12-15'), '2026-12-14'), 2, 'laufende Woche noch offen: Serie hält');
+  assert.equal(bestWeekStreak(weeks), 3);
+  // Sonntag als Wochenbeginn
+  M.setWeekStart(0);
+  assert.equal(M.weekOf('2026-12-16'), '2026-12-13');
+  M.setWeekStart(1);
+  // Typwechsel: Ziel bleibt in Grenzen
+  assert.equal(M.updateHabit(s, 'h', { type: 'count' }, 9).habits.h.target, 2);
+  assert.equal(M.sanitize({ ...JSON.parse(JSON.stringify(s)), habits: { h: { ...h(), target: 99 } } }).habits.h.target, 7);
+});

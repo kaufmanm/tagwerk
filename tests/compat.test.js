@@ -76,3 +76,14 @@ test('backup-v5.json (App 1.6): Ziel-Typ „Summe“ mit Mengen und Einheit', ()
   assert.deepEqual([...M.doneDays(s, h, '2026-12-15')], ['2026-12-14']);
   assert.equal(M.getNote(s, 'lesen'), 'Abends statt Handy.\nZiel: 12 Bücher im Jahr.', 'Daten aus Version 4 sind noch da');
 });
+
+test('backup-v6.json (App 1.7): Ziel-Typ „Wochenziel“', () => {
+  const s = load('backup-v6.json');
+  M.setWeekStart(1);
+  const h = s.habits.sport;
+  assert.equal(M.habitType(h), 'weekly');
+  assert.equal(h.target, 3);
+  assert.deepEqual([...M.reachedWeeks(s, h, '2026-12-16')].sort(), ['2026-11-30', '2026-12-07']);
+  assert.equal(M.weekCount(s, 'sport', '2026-12-16'), 1);
+  assert.equal(M.daySum(s, 'trinken', '2026-12-14'), 30.5, 'Daten aus Version 5 sind noch da');
+});

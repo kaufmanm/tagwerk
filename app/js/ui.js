@@ -40,6 +40,7 @@ const PATHS = {
   hash: '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
   list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
   sigma: '<path d="M18 7V4H6l6 8-6 8h12v-3"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 15h2M14 15h2"/>',
   settings:
     '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
   pencil: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
@@ -256,6 +257,116 @@ export function sortable(container, { items, handle, onMove, onStart, onEnd }) {
     grip.addEventListener('pointermove', onPointerMove);
     grip.addEventListener('pointerup', finish);
     grip.addEventListener('pointercancel', finish);
+    frame = requestAnimationFrame(tick);
+  });
+}
+
+/**
+ * Elemente (z. B. Gewohnheiten) per Griff verschieben – auch in eine andere Liste (Kategorie).
+ * Aufbau: container > [data-group] mit Kopf `header` und Liste `list` (ausgeblendet = eingeklappt),
+ * darin Elemente `items` mit data-id. Eine Linie zeigt, wo das Element landet; eine eingeklappte
+ * Gruppe nimmt es am Ende auf (ihr Kopf wird hervorgehoben).
+ * onDrop(id, fromGroup, toGroup, index) – index in der Zielliste ohne das verschobene Element.
+ */
+export function dragBetween(container, { group, header, list, items, handle, onDrop, onStart, onEnd }) {
+  container.addEventListener('pointerdown', (event) => {
+    if (event.button > 0) return;
+    const grip = event.target.closest?.(handle);
+    const item = grip?.closest(items);
+    if (!item || !container.contains(item)) return;
+    event.preventDefault();
+    const fromGroup = item.closest(group);
+    const fromList = [...fromGroup.querySelector(list).querySelectorAll(`:scope > ${items}`)];
+    const from = { group: fromGroup.dataset.group, index: fromList.indexOf(item) };
+
+    // Mögliche Ablagestellen (Dokument-Koordinaten), einmal zu Beginn vermessen
+    const slots = [];
+    for (const g of container.querySelectorAll(group)) {
+      const listEl = g.querySelector(list);
+      if (listEl && !listEl.hidden) {
+        const els = [...listEl.querySelectorAll(`:scope > ${items}`)];
+        const box = listEl.getBoundingClientRect();
+        els.forEach((el, i) => slots.push({ group: g.dataset.group, index: i, y: el.getBoundingClientRect().top + scrollY, box }));
+        const last = els.at(-1)?.getBoundingClientRect();
+        slots.push({ group: g.dataset.group, index: els.length, y: (last ? last.bottom : box.top) + scrollY, box });
+      } else {
+        const head = g.querySelector(header);
+        const r = head.getBoundingClientRect();
+        slots.push({ group: g.dataset.group, index: Infinity, y: r.top + r.height / 2 + scrollY, head });
+      }
+    }
+    const startY = event.clientY + scrollY;
+    let pointerY = event.clientY;
+    let slot = null;
+    let frame = 0;
+    const line = document.createElement('div');
+    line.className = 'drop-line';
+    line.hidden = true;
+    document.body.append(line);
+    let marked = null;
+
+    const layout = () => {
+      const y = pointerY + scrollY;
+      item.style.transform = `translateY(${y - startY}px)`;
+      slot = slots.reduce((best, s) => (Math.abs(s.y - y) < Math.abs(best.y - y) ? s : best), slots[0]);
+      const noop = slot.group === from.group && (slot.index === from.index || slot.index === from.index + 1);
+      if (marked && marked !== slot.head) marked.classList.remove('drop-target');
+      marked = null;
+      if (slot.head) {
+        line.hidden = true;
+        slot.head.classList.add('drop-target');
+        marked = slot.head;
+      } else {
+        line.hidden = noop;
+        line.style.top = `${slot.y - scrollY - 1}px`;
+        line.style.left = `${slot.box.left + 12}px`;
+        line.style.width = `${slot.box.width - 24}px`;
+        line.style.setProperty('--c', getComputedStyle(container.querySelector(`${group}[data-group="${slot.group}"]`)).getPropertyValue('--c'));
+      }
+    };
+    const tick = () => {
+      const edge = 90;
+      const speed = pointerY < edge ? -Math.ceil((edge - pointerY) / 6) : pointerY > innerHeight - edge ? Math.ceil((pointerY - innerHeight + edge) / 6) : 0;
+      if (speed) {
+        scrollBy(0, speed);
+        layout();
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    const onPointerMove = (e) => {
+      pointerY = e.clientY;
+      layout();
+    };
+    const finish = () => {
+      cancelAnimationFrame(frame);
+      grip.removeEventListener('pointermove', onPointerMove);
+      grip.removeEventListener('pointerup', finish);
+      grip.removeEventListener('pointercancel', finish);
+      line.remove();
+      marked?.classList.remove('drop-target');
+      item.classList.remove('dragging');
+      container.classList.remove('dragging-between');
+      item.style.transform = '';
+      if (slot && !(slot.group === from.group && (slot.index === from.index || slot.index === from.index + 1))) {
+        let index = slot.index;
+        if (slot.group === from.group && index > from.index) index -= 1;
+        onDrop(item.dataset.id, from.group, slot.group, index);
+      }
+      onEnd?.();
+    };
+
+    onStart?.();
+    container.classList.add('dragging-between');
+    item.classList.add('dragging');
+    try {
+      grip.setPointerCapture(event.pointerId);
+    } catch {
+      // ältere Browser
+    }
+    grip.addEventListener('pointermove', onPointerMove);
+    grip.addEventListener('pointerup', finish);
+    grip.addEventListener('pointercancel', finish);
+    layout();
     frame = requestAnimationFrame(tick);
   });
 }

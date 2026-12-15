@@ -9,6 +9,7 @@
 // Zähler: counts[habitId][tag] = { n, t }.
 // Teilziele: subgoals[habitId][tag][id] = { text, at, t, deleted? } (at = Reihenfolge).
 // Summe (Typ „sum“): dieselben Einträge mit Menge `amount`; Ziel = habit.target in habit.unit.
+// Wochenziel (Typ „weekly“): Haken wie bei To-do; erreicht, wenn habit.target Haken in der Woche.
 // Notizen: notes[habitId] = { text, t } – getrennt von der Gewohnheit, damit gleichzeitiges
 // Umbenennen oder Verschieben auf einem anderen Gerät die Notiz nicht überschreibt.
 //
@@ -19,14 +20,15 @@
 //   subgoals – Teilziele als Textzeilen festhalten, Haken = Gesamtziel erreicht
 
 export const FORMAT = 'tagwerk';
-export const FORMAT_VERSION = 5;
-const READABLE_VERSIONS = new Set([2, 3, 4, 5]);
+export const FORMAT_VERSION = 6;
+const READABLE_VERSIONS = new Set([2, 3, 4, 5, 6]);
 export const OTHER_ID = 'other';
 export const MAX_HABIT_NAME = 80;
 export const MAX_CATEGORY_NAME = 40;
 export const MAX_SUBGOAL_TEXT = 120;
 export const MAX_NOTE = 4000;
-export const HABIT_TYPES = ['todo', 'avoid', 'count', 'subgoals', 'sum'];
+export const HABIT_TYPES = ['todo', 'weekly', 'avoid', 'count', 'subgoals', 'sum'];
+export const MAX_PER_WEEK = 7;
 export const MAX_TARGET = 999;
 export const MAX_AMOUNT = 99999;
 export const MAX_UNIT = 12;
@@ -127,9 +129,25 @@ export function dayOfStamp(ms) {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 
-function nextDay(key) {
+function shiftDay(key, n) {
   const [y, m, d] = key.split('-').map(Number);
-  return dayOfStamp(new Date(y, m - 1, d + 1, 12).getTime());
+  return dayOfStamp(new Date(y, m - 1, d + n, 12).getTime());
+}
+
+const nextDay = (key) => shiftDay(key, 1);
+
+let weekStart = 1; // erster Wochentag wie Date#getDay (0 = Sonntag, 1 = Montag)
+
+/** Wochenbeginn für Wochenziele festlegen (aus den Spracheinstellungen). */
+export function setWeekStart(n) {
+  if (Number.isInteger(n) && n >= 0 && n <= 6) weekStart = n;
+}
+
+/** Erster Tag der Woche, in der `day` liegt. */
+export function weekOf(day) {
+  const [y, m, d] = day.split('-').map(Number);
+  const wd = new Date(y, m - 1, d, 12).getDay();
+  return shiftDay(day, -((wd - weekStart + 7) % 7));
 }
 
 const nextOrder = (map) => Object.values(map).reduce((max, x) => Math.max(max, x.order ?? 0), -1) + 1;
@@ -219,6 +237,7 @@ export function sanitize(raw) {
       t,
     };
     if (item.type === 'count') item.target = clampInt(h.target, 1, MAX_TARGET, 1);
+    if (item.type === 'weekly') item.target = clampInt(h.target, 1, MAX_PER_WEEK, 1);
     if (item.type === 'sum') {
       item.target = cleanSumTarget(h.target);
       item.unit = cleanUnit(h.unit);
@@ -391,6 +410,7 @@ export function resetAll(t = stamp()) {
 function withType(habit, type, target, unit) {
   const next = { ...habit, type: HABIT_TYPES.includes(type) ? type : 'todo' };
   if (next.type === 'count') next.target = clampInt(target ?? habit.target, 1, MAX_TARGET, 1);
+  else if (next.type === 'weekly') next.target = clampInt(target ?? habit.target, 1, MAX_PER_WEEK, 1);
   else if (next.type === 'sum') next.target = cleanSumTarget(target ?? habit.target);
   else delete next.target;
   if (next.type === 'sum') next.unit = cleanUnit(unit ?? habit.unit);
@@ -470,6 +490,9 @@ export function isDone(s, habit, day) {
       return getCount(s, habit.id, day) >= (habit.target ?? 1);
     case 'sum':
       return daySum(s, habit.id, day) >= (habit.target ?? 1);
+    case 'weekly':
+      // Für den Tag erledigt: heute gemacht oder das Wochenziel ist schon erreicht.
+      return isChecked(s, habit.id, day) || weekCount(s, habit.id, day) >= (habit.target ?? 1);
     default:
       return isChecked(s, habit.id, day);
   }
@@ -500,6 +523,29 @@ export function doneDays(s, habit, today) {
     }
   }
   return set;
+}
+
+// ---------- Wochenziele ----------
+
+/** Haken in der Woche von `day`, bis einschließlich `day`. */
+export function weekCount(s, habitId, day) {
+  const start = weekOf(day);
+  let n = 0;
+  for (const [d, v] of Object.entries(s.checks[habitId] || {})) if (v > 0 && d >= start && d <= day) n++;
+  return n;
+}
+
+/** Wochen (als Wochenbeginn), in denen das Wochenziel bis `today` erreicht wurde. */
+export function reachedWeeks(s, habit, today) {
+  const perWeek = new Map();
+  for (const [d, v] of Object.entries(s.checks[habit.id] || {})) {
+    if (v > 0 && d <= today) {
+      const w = weekOf(d);
+      perWeek.set(w, (perWeek.get(w) ?? 0) + 1);
+    }
+  }
+  const target = habit.target ?? 1;
+  return new Set([...perWeek].filter(([, n]) => n >= target).map(([w]) => w));
 }
 
 // ---------- Notizen ----------

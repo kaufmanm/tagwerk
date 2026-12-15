@@ -389,7 +389,7 @@ h1:focus {
   flex: none;
   width: 40px;
   height: 40px;
-  margin: -10px -8px -10px 0;
+  margin: -10px -2px -10px 0;
   border: 0;
   border-radius: 10px;
   background: transparent;
@@ -517,6 +517,47 @@ h1:focus {
 .list > .item.dragging > .row::before,
 .list > .item.dragging + .item > .row::before {
   display: none;
+}
+
+/* Ziehen über Kategoriegrenzen */
+.dragging-between .list {
+  overflow: visible;
+}
+
+.list > .item.dragging {
+  z-index: 5;
+  border-radius: var(--radius-sm);
+  cursor: grabbing;
+}
+
+.drop-line {
+  position: fixed;
+  z-index: 30;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--c, var(--accent));
+  pointer-events: none;
+}
+
+.group-title.drop-target {
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--c, var(--accent)) 16%, transparent);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--c, var(--accent)) 16%, transparent);
+}
+
+.group-title .group-grip {
+  width: 36px;
+  height: 40px;
+  margin: -10px -8px -10px 0;
+}
+
+.group-title .group-grip .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.habit.week-done .row-sub {
+  color: var(--c, var(--accent));
 }
 
 .habit .habit-grip {

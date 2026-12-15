@@ -25,3 +25,29 @@ export function bestStreak(days) {
   }
   return best;
 }
+
+/**
+ * Wochenserie: zählt erreichte Wochen rückwärts. Ist die laufende Woche noch nicht
+ * erreicht, zählt die Serie ab der Vorwoche (sie ist dann noch nicht gerissen).
+ */
+export function currentWeekStreak(weeks, thisWeek) {
+  let week = weeks.has(thisWeek) ? thisWeek : addDays(thisWeek, -7);
+  let n = 0;
+  while (weeks.has(week)) {
+    n++;
+    week = addDays(week, -7);
+  }
+  return n;
+}
+
+export function bestWeekStreak(weeks) {
+  let best = 0;
+  let run = 0;
+  let prev = null;
+  for (const week of [...weeks].sort()) {
+    run = prev && addDays(prev, 7) === week ? run + 1 : 1;
+    if (run > best) best = run;
+    prev = week;
+  }
+  return best;
+}
