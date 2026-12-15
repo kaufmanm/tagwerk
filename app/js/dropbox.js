@@ -32,7 +32,8 @@ function writeJSON(key, value) {
 export const isConfigured = () => typeof DROPBOX_APP_KEY === 'string' && DROPBOX_APP_KEY.trim() !== '';
 export const getAuth = () => readJSON(AUTH_KEY);
 export const isConnected = () => isConfigured() && !!getAuth()?.refreshToken;
-export const redirectUri = () => location.origin + location.pathname;
+/** Immer die Ordner-Adresse (…/tagwerk/), auch wenn die Seite als …/index.html geöffnet wurde. */
+export const redirectUri = () => location.origin + location.pathname.replace(/index\.html$/, '');
 
 export function updateAuth(patch) {
   const auth = getAuth();

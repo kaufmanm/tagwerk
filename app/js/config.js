@@ -5,7 +5,7 @@
  * Der Key ist öffentlich und kein Geheimnis (Anmeldung per PKCE, ohne App-Secret).
  * Leer lassen, um den Sync auszublenden. Einrichtung: siehe README.md.
  */
-export const DROPBOX_APP_KEY = '';
+export const DROPBOX_APP_KEY = '4nbqb74sr3xb3pf';
 
 /** Betreiberin der App: erscheint im Haftungsausschluss und beim Lizenzhinweis. */
 export const OPERATOR = 'DeepDB GmbH';
@@ -18,6 +18,6 @@ export const OPERATOR_URL = 'https://deepdb.ch';
 export const OPERATOR_ADDRESS = '';
 export const CONTACT_EMAIL = '';
 
-export const APP_VERSION = '1.4.4';
+export const APP_VERSION = '1.5.0';
 /** Wird beim Deployment durch den Commit-Hash ersetzt. */
 export const BUILD = '__BUILD__';
