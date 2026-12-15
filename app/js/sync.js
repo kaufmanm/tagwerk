@@ -9,7 +9,11 @@ let lastError = null;
 let running = null;
 let again = false;
 let timer = null;
+let knownRev; // Revision der Dropbox-Datei nach dem letzten erfolgreichen Sync (undefined = unbekannt)
 const listeners = new Set();
+
+/** Solange die App offen ist, so oft nach Änderungen anderer Geräte schauen. */
+export const POLL_INTERVAL = 60_000;
 
 export function syncStatus() {
   const auth = dbx.getAuth();
@@ -65,12 +69,14 @@ export function syncNow() {
     getState,
     setState: (s) => setState(s, 'sync'),
   })
-    .then(() => {
+    .then((result) => {
+      knownRev = result?.rev ?? undefined;
       dbx.updateAuth({ lastSync: Date.now() });
       setPhase('ok');
       return true;
     })
     .catch((err) => {
+      knownRev = undefined;
       setPhase(err?.auth ? 'idle' : 'error', err);
       return false;
     })
@@ -82,4 +88,23 @@ export function syncNow() {
       }
     });
   return running;
+}
+
+/**
+ * Regelmässige Prüfung, solange die App offen ist: fragt nur die Revision der Datei ab (ohne
+ * Inhalt) und synchronisiert erst, wenn ein anderes Gerät etwas geändert hat. Eigene Änderungen
+ * laufen ohnehin sofort über scheduleSync().
+ */
+export async function pollSync() {
+  if (!dbx.isConnected() || running || timer !== null || !navigator.onLine) return;
+  if (phase === 'error' || knownRev === undefined) {
+    await syncNow();
+    return;
+  }
+  try {
+    const rev = await dbx.remoteRev();
+    if (rev !== knownRev) await syncNow();
+  } catch {
+    await syncNow(); // zeigt einen Fehler wie gewohnt an
+  }
 }

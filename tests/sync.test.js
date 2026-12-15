@@ -40,7 +40,9 @@ test('zwei Geräte gleichen Gewohnheiten, Haken und Löschungen ab', async () =>
   const b = device();
 
   a.state = M.addHabit(a.state, { id: 'h1', name: 'Lesen', categoryId: 'learning' }, 10);
-  assert.deepEqual(await sync(a, remote), { uploaded: true });
+  const first = await sync(a, remote);
+  assert.equal(first.uploaded, true);
+  assert.equal(first.rev, remote.rev, 'liefert die neue Revision der Datei');
 
   b.state = M.addHabit(b.state, { id: 'h2', name: 'Laufen', categoryId: 'fitness' }, 20);
   await sync(b, remote);
@@ -56,7 +58,7 @@ test('zwei Geräte gleichen Gewohnheiten, Haken und Löschungen ab', async () =>
   assert.equal(M.canonical(a.state), M.canonical(b.state));
 
   const uploads = remote.uploads;
-  assert.deepEqual(await sync(a, remote), { uploaded: false }, 'nichts Neues: kein Upload');
+  assert.deepEqual(await sync(a, remote), { uploaded: false, rev: remote.rev }, 'nichts Neues: kein Upload');
   assert.equal(remote.uploads, uploads);
 });
 

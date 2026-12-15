@@ -207,6 +207,21 @@ export async function downloadFile() {
 }
 
 /** Lädt hoch; wirft `conflict: true`, wenn die Datei inzwischen von einem anderen Gerät geändert wurde. */
+/** Aktuelle Revision der Datei (null, wenn es sie noch nicht gibt) – günstig, ohne Inhalt. */
+export async function remoteRev() {
+  const res = await call(`${API}/2/files/get_metadata`, {
+    body: JSON.stringify({ path: FILE_PATH }),
+    contentType: 'application/json',
+  });
+  if (res.status === 409) {
+    const err = await errorFrom(res);
+    if (err.summary.startsWith('path/not_found')) return null;
+    throw err;
+  }
+  if (!res.ok) throw await errorFrom(res);
+  return (await res.json()).rev ?? null;
+}
+
 export async function uploadFile(text, rev) {
   const mode = rev ? { '.tag': 'update', update: rev } : { '.tag': 'add' };
   const res = await call(`${CONTENT}/2/files/upload`, {

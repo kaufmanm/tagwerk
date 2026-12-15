@@ -7,7 +7,7 @@ import * as M from './model.js';
 import { privacySections } from './privacy.js';
 import { bestStreak, currentStreak } from './stats.js';
 import { commit, getState, hasNewerData, loadState, onPersistError, subscribe } from './store.js';
-import { hasPendingSync, onSyncStatus, scheduleSync, syncNow, syncStatus } from './sync.js';
+import { hasPendingSync, onSyncStatus, POLL_INTERVAL, pollSync, scheduleSync, syncNow, syncStatus } from './sync.js';
 import { button, confirmDialog, h, icon, iconButton, sortable, toast, vibrate } from './ui.js';
 
 const root = document.getElementById('app');
@@ -1269,6 +1269,7 @@ function dropboxCard(st) {
     { class: 'card pad' },
     h('p', { class: 'sync-who' }, icon('cloud'), h('strong', {}, st.account ? t('dropboxConnectedAs', { name: st.account }) : t('dropboxConnectedPlain'))),
     h('p', { class: `muted${st.phase === 'error' ? ' error' : ''}`, role: 'status' }, status),
+    h('p', { class: 'muted small sync-auto' }, t('dropboxAutoHint')),
     h(
       'div',
       { class: 'btn-row' },
@@ -1477,6 +1478,9 @@ function start() {
   }
 
   setInterval(checkDay, 60_000);
+  setInterval(() => {
+    if (document.visibilityState === 'visible') pollSync();
+  }, POLL_INTERVAL);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       checkDay();
