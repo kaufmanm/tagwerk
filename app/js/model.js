@@ -8,6 +8,7 @@
 // Haken: checks[habitId][tag] = +t (abgehakt) oder -t (Haken entfernt).
 // Zähler: counts[habitId][tag] = { n, t }.
 // Teilziele: subgoals[habitId][tag][id] = { text, at, t, deleted? } (at = Reihenfolge).
+// Summe (Typ „sum“): dieselben Einträge mit Menge `amount`; Ziel = habit.target in habit.unit.
 // Notizen: notes[habitId] = { text, t } – getrennt von der Gewohnheit, damit gleichzeitiges
 // Umbenennen oder Verschieben auf einem anderen Gerät die Notiz nicht überschreibt.
 //
@@ -18,15 +19,17 @@
 //   subgoals – Teilziele als Textzeilen festhalten, Haken = Gesamtziel erreicht
 
 export const FORMAT = 'tagwerk';
-export const FORMAT_VERSION = 4;
-const READABLE_VERSIONS = new Set([2, 3, 4]);
+export const FORMAT_VERSION = 5;
+const READABLE_VERSIONS = new Set([2, 3, 4, 5]);
 export const OTHER_ID = 'other';
 export const MAX_HABIT_NAME = 80;
 export const MAX_CATEGORY_NAME = 40;
 export const MAX_SUBGOAL_TEXT = 120;
 export const MAX_NOTE = 4000;
-export const HABIT_TYPES = ['todo', 'avoid', 'count', 'subgoals'];
+export const HABIT_TYPES = ['todo', 'avoid', 'count', 'subgoals', 'sum'];
 export const MAX_TARGET = 999;
+export const MAX_AMOUNT = 99999;
+export const MAX_UNIT = 12;
 export const MAX_COUNT = 9999;
 
 export const CATEGORY_COLORS = [
@@ -75,6 +78,23 @@ export function stamp() {
 
 export function cleanName(value, max) {
   return String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+/** Menge eines Eintrags: Zahl ≥ 0, höchstens zwei Nachkommastellen; sonst null. */
+export function cleanAmount(value) {
+  if (typeof value === 'string' && !value.trim()) return null;
+  const n = typeof value === 'string' ? Number(value.trim().replace(',', '.')) : value;
+  if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) return null;
+  return Math.min(MAX_AMOUNT, Math.round(n * 100) / 100);
+}
+
+function cleanSumTarget(value) {
+  const n = cleanAmount(value);
+  return n && n > 0 ? n : 1;
+}
+
+function cleanUnit(value) {
+  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, MAX_UNIT) : '';
 }
 
 /** Notiztext: Zeilenumbrüche bleiben, Länge begrenzt. */
@@ -199,6 +219,10 @@ export function sanitize(raw) {
       t,
     };
     if (item.type === 'count') item.target = clampInt(h.target, 1, MAX_TARGET, 1);
+    if (item.type === 'sum') {
+      item.target = cleanSumTarget(h.target);
+      item.unit = cleanUnit(h.unit);
+    }
     if (h.deleted === true) item.deleted = true;
     habits[id] = item;
   }
@@ -236,7 +260,9 @@ export function sanitize(raw) {
         const text = cleanName(g.text, MAX_SUBGOAL_TEXT);
         const t = num(g.t);
         const item = { id: sid, text, at: num(g.at, t), t };
-        if (g.deleted === true || !text) item.deleted = true;
+        const amount = cleanAmount(g.amount);
+        if (amount !== null) item.amount = amount;
+        if (g.deleted === true || (!text && !item.amount)) item.deleted = true;
         cleanList[sid] = item;
       }
       if (Object.keys(cleanList).length) cleanDays[day] = cleanList;
@@ -362,14 +388,17 @@ export function resetAll(t = stamp()) {
 
 // ---------- Gewohnheiten ----------
 
-function withType(habit, type, target) {
+function withType(habit, type, target, unit) {
   const next = { ...habit, type: HABIT_TYPES.includes(type) ? type : 'todo' };
   if (next.type === 'count') next.target = clampInt(target ?? habit.target, 1, MAX_TARGET, 1);
+  else if (next.type === 'sum') next.target = cleanSumTarget(target ?? habit.target);
   else delete next.target;
+  if (next.type === 'sum') next.unit = cleanUnit(unit ?? habit.unit);
+  else delete next.unit;
   return next;
 }
 
-export function addHabit(s, { id = newId(), name, categoryId, type = 'todo', target }, t = stamp()) {
+export function addHabit(s, { id = newId(), name, categoryId, type = 'todo', target, unit }, t = stamp()) {
   const habit = {
     id,
     name: cleanName(name, MAX_HABIT_NAME),
@@ -378,7 +407,7 @@ export function addHabit(s, { id = newId(), name, categoryId, type = 'todo', tar
     order: nextOrder(s.habits),
     t,
   };
-  return withHabit(s, withType(habit, type, target));
+  return withHabit(s, withType(habit, type, target, unit));
 }
 
 export function updateHabit(s, id, patch, t = stamp()) {
@@ -387,7 +416,9 @@ export function updateHabit(s, id, patch, t = stamp()) {
   let next = { ...h, t };
   if (patch.name !== undefined) next.name = cleanName(patch.name, MAX_HABIT_NAME) || h.name;
   if (patch.categoryId !== undefined) next.categoryId = patch.categoryId;
-  if (patch.type !== undefined || patch.target !== undefined) next = withType(next, patch.type ?? habitType(h), patch.target);
+  if (patch.type !== undefined || patch.target !== undefined || patch.unit !== undefined) {
+    next = withType(next, patch.type ?? habitType(h), patch.target, patch.unit);
+  }
   return withHabit(s, next);
 }
 
@@ -437,6 +468,8 @@ export function isDone(s, habit, day) {
     }
     case 'count':
       return getCount(s, habit.id, day) >= (habit.target ?? 1);
+    case 'sum':
+      return daySum(s, habit.id, day) >= (habit.target ?? 1);
     default:
       return isChecked(s, habit.id, day);
   }
@@ -449,6 +482,12 @@ export function doneDays(s, habit, today) {
   if (type === 'count') {
     for (const [day, v] of Object.entries(s.counts?.[habit.id] || {})) {
       if (day <= today && v.n >= (habit.target ?? 1)) set.add(day);
+    }
+    return set;
+  }
+  if (type === 'sum') {
+    for (const day of Object.keys(s.subgoals?.[habit.id] || {})) {
+      if (day <= today && daySum(s, habit.id, day) >= (habit.target ?? 1)) set.add(day);
     }
     return set;
   }
@@ -490,17 +529,55 @@ function withSubgoal(s, habitId, day, item) {
   return { ...s, subgoals: { ...all, [habitId]: { ...days, [day]: list } } };
 }
 
-export function addSubgoal(s, habitId, day, { id = newId(), text }, t = stamp()) {
-  const clean = cleanName(text, MAX_SUBGOAL_TEXT);
-  if (!clean) return s;
-  return withSubgoal(s, habitId, day, { id, text: clean, at: t, t });
+/** Neuer Eintrag: Text und/oder Menge (Typ „Summe“). Ohne beides passiert nichts. */
+export function addSubgoal(s, habitId, day, { id = newId(), text, amount }, t = stamp()) {
+  const clean = cleanName(text ?? '', MAX_SUBGOAL_TEXT);
+  const qty = amount === undefined ? null : cleanAmount(amount);
+  if (!clean && !qty) return s;
+  const item = { id, text: clean, at: t, t };
+  if (qty !== null) item.amount = qty;
+  return withSubgoal(s, habitId, day, item);
 }
 
-export function updateSubgoal(s, habitId, day, id, text, t = stamp()) {
+/** Eintrag ändern; `change` ist der neue Text oder { text, amount }. */
+export function updateSubgoal(s, habitId, day, id, change, t = stamp()) {
   const g = s.subgoals?.[habitId]?.[day]?.[id];
-  const clean = cleanName(text, MAX_SUBGOAL_TEXT);
-  if (!g || !clean) return s;
-  return withSubgoal(s, habitId, day, { ...withoutDeleted(g), text: clean, t });
+  if (!g) return s;
+  const patch = typeof change === 'object' && change ? change : { text: change };
+  const text = patch.text === undefined ? g.text : cleanName(patch.text, MAX_SUBGOAL_TEXT);
+  const next = { ...withoutDeleted(g), text, t };
+  if (patch.amount !== undefined) {
+    const qty = cleanAmount(patch.amount);
+    if (qty === null) delete next.amount;
+    else next.amount = qty;
+  }
+  if (!next.text && !next.amount) return s;
+  return withSubgoal(s, habitId, day, next);
+}
+
+/** Summe der Mengen eines Tages (Typ „Summe“), auf zwei Nachkommastellen gerundet. */
+export function daySum(s, habitId, day) {
+  const total = daySubgoals(s, habitId, day).reduce((sum, g) => sum + (g.amount ?? 0), 0);
+  return Math.round(total * 100) / 100;
+}
+
+/** Zuletzt verwendete Einträge (Text + Menge), neueste zuerst, ohne Doppelte – für schnelles Nachtragen. */
+export function recentEntries(s, habitId, limit = 4) {
+  const all = [];
+  for (const list of Object.values(s.subgoals?.[habitId] || {})) {
+    for (const g of Object.values(list)) if (!g.deleted && g.amount) all.push(g);
+  }
+  all.sort((a, b) => b.at - a.at);
+  const seen = new Set();
+  const out = [];
+  for (const g of all) {
+    const key = `${g.text.toLowerCase()}|${g.amount}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ text: g.text, amount: g.amount });
+    if (out.length >= limit) break;
+  }
+  return out;
 }
 
 export function setSubgoalDeleted(s, habitId, day, id, deleted, t = stamp()) {

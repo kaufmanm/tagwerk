@@ -2,7 +2,7 @@ import { APP_VERSION, BUILD } from './config.js';
 import { addDays, fromKey, lastDays, monthGrid, todayKey } from './dates.js';
 import * as dbx from './dropbox.js';
 import { dateWithWeekday, dayMonth, dayNumber, monthTitle, timeOrDate, weekdayHeaders, weekdayLong, weekdayShort } from './format.js';
-import { categoryName, colorName, firstWeekday, lang, t, tn } from './i18n.js';
+import { categoryName, colorName, firstWeekday, lang, locale, t, tn } from './i18n.js';
 import * as M from './model.js';
 import { privacySections } from './privacy.js';
 import { bestStreak, currentStreak } from './stats.js';
@@ -52,11 +52,29 @@ const ui = {
   habitDraft: null, // Formular „Gewohnheit“ merken, während eine neue Kategorie angelegt wird
   subgoalEdit: null, // { hid, day, sid, text } – Teilziel, das gerade getippt wird
   updateReady: false, // neue App-Version ist aktiv, Neuladen zeigt sie
-  sorting: false, // Heute: Reihenfolge-Modus
   flushNote: null, // speichert eine gerade getippte Notiz sofort (z. B. wenn die App in den Hintergrund geht)
 };
 
-const TYPE_ICONS = { todo: 'circle', avoid: 'ban', count: 'hash', subgoals: 'list' };
+const TYPE_ICONS = { todo: 'circle', avoid: 'ban', count: 'hash', subgoals: 'list', sum: 'sigma' };
+
+/** Menge mit Einheit, z. B. „2,5 dl“. */
+function fmtAmount(n, unit) {
+  const text = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(n);
+  return unit ? `${text} ${unit}` : text;
+}
+
+/** Kurze Zahl für den Fortschrittsring (höchstens 4 Zeichen). */
+function ringLabel(n) {
+  if (n >= 1000) return `${new Intl.NumberFormat(locale, { maximumFractionDigits: n >= 10000 ? 0 : 1 }).format(n / 1000)}k`;
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: n < 10 ? 1 : 0 }).format(n);
+}
+
+/** Bezeichnung eines Eintrags (Teilziel oder Summe) für Ansagen und Meldungen. */
+function entryName(habit, g) {
+  if (M.habitType(habit) !== 'sum') return g.text;
+  const qty = g.amount ? fmtAmount(g.amount, habit.unit) : '';
+  return [g.text, qty].filter(Boolean).join(' ');
+}
 
 // ---------- Navigation (Hash-Routen, funktionieren auf GitHub Pages ohne Server-Konfiguration) ----------
 
@@ -93,7 +111,6 @@ function route(nav) {
     current = { path, route: r, params: m.slice(1), query };
     ui.suppressRefresh = false;
     ui.subgoalEdit = null;
-    ui.sorting = false;
     draw();
     scrollTo(0, nav === 'pop' ? scrollMemory.get(path) ?? 0 : 0);
     if (nav !== 'initial') root.querySelector('h1')?.focus({ preventScroll: true });
@@ -187,7 +204,6 @@ function TodayView() {
   if (ui.day > today || ui.day < addDays(today, -6)) ui.day = today;
   const day = ui.day;
   const habits = M.activeHabits(s);
-  if (ui.sorting && habits.length) return sortView(s, habits);
   const done = habits.filter((x) => M.isDone(s, x, day)).length;
 
   const title = day === today ? t('today') : day === addDays(today, -1) ? t('yesterday') : weekdayLong(day);
@@ -229,8 +245,19 @@ function TodayView() {
           h('span', { class: 'count' }, h('span', { 'aria-hidden': 'true' }, `${doneHere}/${list.length}`), h('span', { class: 'sr-only' }, t('doneOf', { done: doneHere, total: list.length }))),
           icon('chevronRight'),
         ),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'group-add',
+            'aria-label': t('addHabitTo', { name: categoryName(c) }),
+            'data-k': `grpadd-${c.id}`,
+            onclick: () => go(`/habit/new?cat=${c.id}`),
+          },
+          icon('plus'),
+        ),
       ),
-      h('div', { class: 'card list', id: listId, hidden: closed }, list.map((x) => [habitRow(s, x, day), M.habitType(x) === 'subgoals' ? subgoalList(s, x, day) : null])),
+      habitList(s, list, day, { id: listId, hidden: closed }),
     );
   });
 
@@ -243,19 +270,29 @@ function TodayView() {
     weekStrip(s, habits),
     installHint(),
     habits.length ? [progressCard(done, habits.length), sections] : emptyState(),
-    habits.length > 1
-      ? h(
-          'div',
-          { class: 'sort-entry' },
-          button(t('sortOrder'), () => {
-            ui.sorting = true;
-            draw();
-            scrollTo(0, 0);
-          }, 'secondary', 'grip', { k: 'sort' }),
-        )
-      : null,
     h('p', { class: 'footnote' }, syncStatus().connected ? t('syncedFooter') : t('localOnly')),
   );
+}
+
+/** Gewohnheiten einer Kategorie; mit mehr als einer lässt sich die Reihenfolge am Griff ≡ ändern. */
+function habitList(s, list, day, attrs) {
+  const sortableList = list.length > 1;
+  const el = h(
+    'div',
+    { class: 'card list', ...attrs },
+    list.map((x) =>
+      h(
+        'div',
+        { class: 'item' },
+        habitRow(s, x, day, sortableList),
+        ['subgoals', 'sum'].includes(M.habitType(x)) ? subgoalList(s, x, day) : null,
+      ),
+    ),
+  );
+  if (sortableList) {
+    sortable(el, { items: '.item', handle: '.row-grip', onMove: (from, to) => moveInList('habits', list.map((x) => x.id), from, to), ...dragHooks });
+  }
+  return el;
 }
 
 // ---------- Kategorien ein-/ausklappen (pro Gerät gemerkt) ----------
@@ -299,59 +336,6 @@ const dragHooks = {
     draw();
   },
 };
-
-function sortView(s, habits) {
-  const cats = M.activeCategories(s).filter((c) => habits.some((x) => M.categoryOf(s, x).id === c.id));
-  const groups = h(
-    'div',
-    { class: 'groups' },
-    cats.map((c) => {
-      const list = habits.filter((x) => M.categoryOf(s, x).id === c.id);
-      const name = categoryName(c);
-      const rows = h(
-        'div',
-        { class: 'card list' },
-        list.map((x) =>
-          h(
-            'div',
-            { class: 'row sort-row' },
-            h('span', { class: 'type-dot', 'aria-hidden': 'true' }, icon(TYPE_ICONS[M.habitType(x)])),
-            h('span', { class: 'row-title' }, x.name),
-            gripButton(x.name, `griph-${x.id}`, 'row-grip'),
-          ),
-        ),
-      );
-      sortable(rows, { items: '.row', handle: '.row-grip', onMove: (from, to) => moveInList('habits', list.map((x) => x.id), from, to), ...dragHooks });
-      return h(
-        'section',
-        { class: 'group', style: { '--c': c.color } },
-        h(
-          'h2',
-          { class: 'group-title' },
-          h('span', { class: 'emoji', 'aria-hidden': 'true' }, c.icon),
-          h('span', {}, name),
-          gripButton(name, `gripc-${c.id}`, 'group-grip'),
-        ),
-        rows,
-      );
-    }),
-  );
-  sortable(groups, { items: 'section.group', handle: '.group-grip', onMove: (from, to) => moveInList('categories', cats.map((c) => c.id), from, to), ...dragHooks });
-
-  return h(
-    'div',
-    { class: 'view sorting' },
-    topbar({
-      title: t('sortTitle'),
-      right: h('button', { type: 'button', class: 'text-btn strong', 'data-k': 'sort-done', onclick: () => {
-        ui.sorting = false;
-        draw();
-      } }, t('done')),
-    }),
-    h('p', { class: 'group-hint sort-hint' }, t('sortHint')),
-    groups,
-  );
-}
 
 /** Hinweis auf eine neue App-Version bzw. auf Daten einer neueren Version. */
 function appNotice() {
@@ -415,25 +399,41 @@ function streakText(streak) {
     : null;
 }
 
-function counterRing(n, target, done) {
+function counterRing(n, target, done, label = String(n)) {
   const pct = Math.min(100, Math.round((n / target) * 100));
-  return h('span', { class: 'counter', style: { '--p': pct }, 'aria-hidden': 'true' }, h('span', { class: 'counter-in' }, done ? icon('check') : String(n)));
+  return h('span', { class: 'counter', style: { '--p': pct }, 'aria-hidden': 'true' }, h('span', { class: 'counter-in' }, done ? icon('check') : label));
 }
 
-function habitRow(s, x, day) {
+function habitRow(s, x, day, withGrip = false) {
   const type = M.habitType(x);
   const done = M.isDone(s, x, day);
   const streak = currentStreak(M.doneDays(s, x, ui.today), ui.today);
   const n = type === 'count' ? M.getCount(s, x.id, day) : 0;
+  const total = type === 'sum' ? M.daySum(s, x.id, day) : 0;
   const target = x.target ?? 1;
 
   const sub = [];
   if (type === 'count') sub.push(h('span', {}, t('countOf', { n, target })));
+  if (type === 'sum') sub.push(h('span', {}, t('sumOf', { total: fmtAmount(total), target: fmtAmount(target, x.unit) })));
   const streakEl = streakText(streak);
   if (streakEl) sub.push(streakEl);
+  const subLine = sub.length ? h('span', { class: 'row-sub' }, sub.flatMap((el, i) => (i ? [' · ', el] : [el]))) : null;
 
   const main =
-    type === 'count'
+    type === 'sum'
+      ? h(
+          'button',
+          {
+            type: 'button',
+            class: 'row-main',
+            'aria-label': `${t('addEntry', { name: x.name })}, ${t('sumOf', { total: fmtAmount(total), target: fmtAmount(target, x.unit) })}`,
+            'data-k': `chk-${x.id}`,
+            onclick: () => startSubgoalEdit(x, day, null),
+          },
+          counterRing(total, target, done, ringLabel(total)),
+          h('span', { class: 'row-text' }, h('span', { class: 'row-title' }, x.name), subLine),
+        )
+      : type === 'count'
       ? h(
           'button',
           {
@@ -467,9 +467,20 @@ function habitRow(s, x, day) {
     type === 'count' && n > 0
       ? h('button', { type: 'button', class: 'row-more', 'aria-label': t('countMinus', { name: x.name }), 'data-k': `minus-${x.id}`, onclick: () => changeCount(x, day, -1) }, icon('minus'))
       : null,
-    type === 'subgoals'
-      ? h('button', { type: 'button', class: 'row-more accent', 'aria-label': t('addSubgoal', { name: x.name }), 'data-k': `addsub-${x.id}`, onclick: () => startSubgoalEdit(x, day, null) }, icon('plus'))
+    type === 'subgoals' || type === 'sum'
+      ? h(
+          'button',
+          {
+            type: 'button',
+            class: 'row-more accent',
+            'aria-label': t(type === 'sum' ? 'addEntry' : 'addSubgoal', { name: x.name }),
+            'data-k': `addsub-${x.id}`,
+            onclick: () => startSubgoalEdit(x, day, null),
+          },
+          icon('plus'),
+        )
       : null,
+    withGrip ? gripButton(x.name, `griph-${x.id}`, 'row-grip habit-grip') : null,
     h(
       'button',
       { type: 'button', class: 'row-more', 'aria-label': t('openHabit', { name: x.name }), 'data-k': `det-${x.id}`, onclick: () => go(`/habit/${x.id}`) },
@@ -494,6 +505,16 @@ function changeCount(habit, day, delta) {
   setCountWithUndo(habit, day, before, n);
 }
 
+/** Kalender bei „Summe“: Einträge werden auf „Heute“ erfasst (die letzten 7 Tage). */
+function openSumDay(day) {
+  if (day < addDays(ui.today, -6)) {
+    toast(t('sumOlderDay'));
+    return;
+  }
+  ui.day = day;
+  go('/');
+}
+
 /** Kalender: Tag als erreicht markieren bzw. auf 0 setzen. */
 function toggleCountDay(habit, day) {
   const before = M.getCount(getState(), habit.id, day);
@@ -516,19 +537,117 @@ function subgoalList(s, x, day) {
   const items = M.daySubgoals(s, x.id, day);
   const edit = ui.subgoalEdit?.hid === x.id && ui.subgoalEdit.day === day ? ui.subgoalEdit : null;
   if (!items.length && !edit) return null;
-  const lines = items.map((g) =>
-    edit?.sid === g.id
-      ? subgoalEditor(edit)
-      : h(
-          'div',
-          { class: 'sub' },
-          h('span', { class: 'sub-dot', 'aria-hidden': 'true' }),
-          h('button', { type: 'button', class: 'sub-text', 'aria-label': t('subgoalEdit', { text: g.text }), 'data-k': `sub-${g.id}`, onclick: () => startSubgoalEdit(x, day, g) }, g.text),
-          h('button', { type: 'button', class: 'sub-del', 'aria-label': t('subgoalDelete', { text: g.text }), 'data-k': `subdel-${g.id}`, onclick: () => deleteSubgoal(x, day, g) }, icon('x')),
-        ),
-  );
-  if (edit && !edit.sid) lines.push(subgoalEditor(edit));
+  const isSum = M.habitType(x) === 'sum';
+  const lines = items.map((g) => {
+    if (edit?.sid === g.id) return isSum ? sumEditor(s, x, edit) : subgoalEditor(edit);
+    const name = entryName(x, g);
+    return h(
+      'div',
+      { class: 'sub' },
+      h('span', { class: 'sub-dot', 'aria-hidden': 'true' }),
+      h(
+        'button',
+        { type: 'button', class: 'sub-text', 'aria-label': t(isSum ? 'entryEdit' : 'subgoalEdit', { text: name }), 'data-k': `sub-${g.id}`, onclick: () => startSubgoalEdit(x, day, g) },
+        isSum ? [h('span', { class: 'sub-label' }, g.text || '–'), h('span', { class: 'sub-amount' }, g.amount ? fmtAmount(g.amount, x.unit) : '–')] : g.text,
+      ),
+      h('button', { type: 'button', class: 'sub-del', 'aria-label': t(isSum ? 'entryDelete' : 'subgoalDelete', { text: name }), 'data-k': `subdel-${g.id}`, onclick: () => deleteSubgoal(x, day, g) }, icon('x')),
+    );
+  });
+  if (edit && !edit.sid) lines.push(isSum ? sumEditor(s, x, edit) : subgoalEditor(edit));
   return h('div', { class: 'subs' }, lines);
+}
+
+/** Eingabezeile für „Summe“: Menge (Pflicht), Bezeichnung (optional) und zuletzt benutzte Einträge. */
+function sumEditor(s, habit, edit) {
+  const amountInput = h('input', {
+    type: 'text',
+    class: 'sub-input sub-amount-input',
+    inputmode: 'decimal',
+    autocomplete: 'off',
+    enterkeyhint: 'done',
+    placeholder: '0',
+    'aria-label': habit.unit ? `${t('amount')} (${habit.unit})` : t('amount'),
+    value: edit.amount,
+    'data-k': 'sub-amount',
+  });
+  const textInput = h('input', {
+    type: 'text',
+    class: 'sub-input',
+    maxlength: M.MAX_SUBGOAL_TEXT,
+    autocomplete: 'off',
+    enterkeyhint: 'done',
+    placeholder: t('entryTextPlaceholder'),
+    'aria-label': t('entryTextPlaceholder'),
+    value: edit.text,
+    'data-k': 'sub-input',
+  });
+  const box = h('div', { class: 'sub editing sum-edit' });
+  for (const input of [amountInput, textInput]) {
+    input.addEventListener('focus', () => {
+      ui.suppressRefresh = true;
+    });
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        finishSubgoalEdit(false, false);
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        finishSubgoalEdit(true, false);
+      }
+    });
+  }
+  amountInput.addEventListener('input', () => {
+    edit.amount = amountInput.value;
+  });
+  textInput.addEventListener('input', () => {
+    edit.text = textInput.value;
+  });
+  // Nur speichern, wenn der Fokus die ganze Eingabezeile verlässt (nicht beim Wechsel Menge → Text).
+  box.addEventListener('focusout', (event) => {
+    if (event.relatedTarget && box.contains(event.relatedTarget)) return;
+    setTimeout(() => {
+      if (box.isConnected && ui.subgoalEdit === edit && !box.contains(document.activeElement)) finishSubgoalEdit(true, true);
+    }, 0);
+  });
+  const keepFocus = (event) => event.preventDefault();
+  const recent = edit.sid ? [] : M.recentEntries(s, habit.id);
+  box.append(
+    h(
+      'div',
+      { class: 'sum-fields' },
+      h('span', { class: 'sub-dot', 'aria-hidden': 'true' }),
+      amountInput,
+      habit.unit ? h('span', { class: 'sub-unit', 'aria-hidden': 'true' }, habit.unit) : null,
+      textInput,
+      h('button', { type: 'button', class: 'sub-save', 'aria-label': t('subgoalSave'), onpointerdown: keepFocus, onclick: () => finishSubgoalEdit(true, false) }, icon('check')),
+    ),
+    recent.length
+      ? h(
+          'div',
+          { class: 'recent', role: 'group', 'aria-label': t('recent') },
+          recent.map((g) => {
+            const name = entryName(habit, g);
+            return h(
+              'button',
+              {
+                type: 'button',
+                class: 'recent-chip',
+                'aria-label': t('addRecent', { text: name }),
+                'data-k': 'recent',
+                onpointerdown: keepFocus,
+                onclick: () => {
+                  edit.text = g.text;
+                  edit.amount = String(g.amount);
+                  finishSubgoalEdit(true, false);
+                },
+              },
+              name,
+            );
+          }),
+        )
+      : null,
+  );
+  return box;
 }
 
 function subgoalEditor(edit) {
@@ -579,7 +698,13 @@ function subgoalEditor(edit) {
 }
 
 function startSubgoalEdit(habit, day, g) {
-  ui.subgoalEdit = { hid: habit.id, day, sid: g?.id ?? null, text: g?.text ?? '' };
+  ui.subgoalEdit = {
+    hid: habit.id,
+    day,
+    sid: g?.id ?? null,
+    text: g?.text ?? '',
+    amount: g?.amount ? String(g.amount).replace('.', lang === 'de' ? ',' : '.') : '',
+  };
   draw();
   const input = root.querySelector('.sub-input');
   if (input) {
@@ -593,6 +718,11 @@ function finishSubgoalEdit(save, fromBlur) {
   if (!edit) return;
   ui.subgoalEdit = null;
   ui.suppressRefresh = true;
+  const habit = getState().habits[edit.hid];
+  if (habit && M.habitType(habit) === 'sum') {
+    finishSumEntry(habit, edit, save, fromBlur);
+    return;
+  }
   const text = edit.text.trim();
   if (save && text) {
     commit((s) => (edit.sid ? M.updateSubgoal(s, edit.hid, edit.day, edit.sid, text) : M.addSubgoal(s, edit.hid, edit.day, { text })));
@@ -606,6 +736,65 @@ function finishSubgoalEdit(save, fromBlur) {
     ui.suppressRefresh = false;
     draw();
   }
+}
+
+/** Menge aus dem Feld, sonst die erste Zahl im Text („Kaffee 1,5 dl“). */
+function parseEntry(edit, unit) {
+  let text = edit.text.trim();
+  let amount = M.cleanAmount(edit.amount);
+  if (amount === null && text) {
+    const m = text.match(/(\d+(?:[.,]\d+)?)\s*([^\s\d]*)/);
+    if (m) {
+      amount = M.cleanAmount(m[1]);
+      const rest = unit && m[2].toLowerCase() === unit.toLowerCase() ? m[0] : m[1];
+      text = text.replace(rest, '').replace(/\s+/g, ' ').trim();
+    }
+  }
+  return { text, amount: amount || null };
+}
+
+function finishSumEntry(habit, edit, save, fromBlur) {
+  const redraw = () => {
+    if (fromBlur) redrawAfterTap();
+    else {
+      ui.suppressRefresh = false;
+      draw();
+    }
+  };
+  const { text, amount } = parseEntry(edit, habit.unit);
+  if (save && !amount && !fromBlur && (text || edit.amount.trim())) {
+    // Enter oder ✓ ohne gültige Menge: Zeile offen lassen
+    ui.subgoalEdit = edit;
+    ui.suppressRefresh = false;
+    draw();
+    root.querySelector('.sub-amount-input')?.focus();
+    toast(t('enterAmount'));
+    return;
+  }
+  if (!save || (!amount && !text)) {
+    if (save && edit.sid) {
+      const g = getState().subgoals?.[edit.hid]?.[edit.day]?.[edit.sid];
+      if (g) deleteSubgoal(habit, edit.day, g);
+    }
+    redraw();
+    return;
+  }
+  const before = M.daySum(getState(), habit.id, edit.day);
+  const target = habit.target ?? 1;
+  if (edit.sid) {
+    commit((s) => M.updateSubgoal(s, habit.id, edit.day, edit.sid, { text, amount: amount ?? '' }));
+  } else {
+    const id = M.newId();
+    commit((s) => M.addSubgoal(s, habit.id, edit.day, { id, text, amount: amount ?? undefined }));
+    const total = M.daySum(getState(), habit.id, edit.day);
+    const reached = total >= target && before < target;
+    ui.popId = reached ? `${habit.id}|${edit.day}` : null;
+    vibrate(reached ? 15 : 8);
+    toast(t('entryAdded', { name: habit.name, total: fmtAmount(total), target: fmtAmount(target, habit.unit) }), () =>
+      commit((s) => M.setSubgoalDeleted(s, habit.id, edit.day, id, true)),
+    );
+  }
+  redraw();
 }
 
 /**
@@ -628,7 +817,8 @@ function redrawAfterTap() {
 function deleteSubgoal(habit, day, g) {
   commit((s) => M.setSubgoalDeleted(s, habit.id, day, g.id, true));
   vibrate(8);
-  toast(t('subgoalDeleted', { text: g.text }), () => commit((s) => M.setSubgoalDeleted(s, habit.id, day, g.id, false)));
+  const key = M.habitType(habit) === 'sum' ? 'entryDeleted' : 'subgoalDeleted';
+  toast(t(key, { text: entryName(habit, g) }), () => commit((s) => M.setSubgoalDeleted(s, habit.id, day, g.id, false)));
 }
 
 function emptyState() {
@@ -717,8 +907,14 @@ function HabitDetailView([id]) {
       monthGrid(y, m, firstWeekday).map((d) => {
         if (!d) return h('span');
         const on = d <= ui.today && days.has(d);
-        const n = type === 'count' ? M.getCount(s, id, d) : 0;
+        const n = type === 'count' ? M.getCount(s, id, d) : type === 'sum' ? M.daySum(s, id, d) : 0;
         const partial = !on && n > 0;
+        const label =
+          type === 'count'
+            ? `${dateWithWeekday(d)}, ${t('countOf', { n, target: habit.target ?? 1 })}`
+            : type === 'sum'
+              ? `${dateWithWeekday(d)}, ${t('sumOf', { total: fmtAmount(n), target: fmtAmount(habit.target ?? 1, habit.unit) })}`
+              : dateWithWeekday(d);
         return h(
           'button',
           {
@@ -726,10 +922,10 @@ function HabitDetailView([id]) {
             class: `cal-day${on ? ' on' : ''}${partial ? ' partial' : ''}${d === ui.today ? ' today' : ''}`,
             role: 'checkbox',
             'aria-checked': String(on),
-            'aria-label': type === 'count' ? `${dateWithWeekday(d)}, ${t('countOf', { n, target: habit.target ?? 1 })}` : dateWithWeekday(d),
+            'aria-label': label,
             disabled: d > ui.today,
             'data-k': `cal-${d}`,
-            onclick: () => (type === 'count' ? toggleCountDay(habit, d) : toggleDone(habit, d)),
+            onclick: () => (type === 'count' ? toggleCountDay(habit, d) : type === 'sum' ? openSumDay(d) : toggleDone(habit, d)),
           },
           dayNumber(d),
         );
@@ -756,7 +952,11 @@ function HabitDetailView([id]) {
           'span',
           { class: 'cat-chip type-chip' },
           icon(TYPE_ICONS[type]),
-          type === 'count' ? `${t('type_count')} · ${t('perDay', { n: habit.target ?? 1 })}` : t(`type_${type}`),
+          type === 'count'
+            ? `${t('type_count')} · ${t('perDay', { n: habit.target ?? 1 })}`
+            : type === 'sum'
+              ? `${t('type_sum')} · ${t('perDay', { n: fmtAmount(habit.target ?? 1, habit.unit) })}`
+              : t(`type_${type}`),
         ),
       ),
       type === 'avoid' ? h('p', { class: 'muted small type-note' }, t('avoidHint')) : null,
@@ -769,7 +969,7 @@ function HabitDetailView([id]) {
       stat(t('bestStreak'), tn('days', bestStreak(days))),
       stat(t('total'), String(days.size)),
     ),
-    group(t('history'), calendar, t(type === 'count' ? 'historyHintCount' : 'historyHint')),
+    group(t('history'), calendar, t(type === 'count' ? 'historyHintCount' : type === 'sum' ? 'historyHintSum' : 'historyHint')),
     h('div', { class: 'danger-zone' }, button(t('deleteHabit'), () => deleteHabit(habit), 'danger', 'trash', { k: 'delete' })),
   );
 }
@@ -846,6 +1046,7 @@ function HabitFormView([id], query) {
   if (draft && M.isActiveCategory(s, draft.categoryId)) selected = draft.categoryId;
   let type = draft?.type ?? (editing ? M.habitType(editing) : 'todo');
   let target = draft?.target ?? editing?.target ?? 3;
+  const hasTarget = (kind) => kind === 'count' || kind === 'sum';
 
   const nameInput = h('input', {
     type: 'text',
@@ -881,7 +1082,7 @@ function HabitFormView([id], query) {
     event.preventDefault();
     const name = nameInput.value.trim();
     if (!name) return;
-    const goal = { type, target: type === 'count' ? target : undefined };
+    const goal = { type, target: hasTarget(type) ? target : undefined, unit: type === 'sum' ? unitInput.value : undefined };
     const note = noteInput.value;
     if (editing) {
       commit((st) => M.setNote(M.updateHabit(st, id, { name, categoryId: selected, ...goal }), id, note));
@@ -894,32 +1095,46 @@ function HabitFormView([id], query) {
   }
 
   function newCategory() {
-    ui.habitDraft = { habitId: id ?? null, name: nameInput.value, note: noteInput.value, categoryId: selected, type, target };
+    ui.habitDraft = { habitId: id ?? null, name: nameInput.value, note: noteInput.value, categoryId: selected, type, target, unit: unitInput.value };
     go('/category/new?for=habit');
   }
 
+  // Textfeld statt type=number: akzeptiert „2,5“ auf deutschen Tastaturen zuverlässig.
   const targetInput = h('input', {
-    type: 'number',
+    type: 'text',
     id: 'habit-target',
     class: 'target-input',
-    inputmode: 'numeric',
-    min: 1,
-    max: M.MAX_TARGET,
-    step: 1,
-    value: String(target),
+    inputmode: 'decimal',
+    autocomplete: 'off',
   });
-  const setTarget = (value) => {
-    target = Math.min(M.MAX_TARGET, Math.max(1, Math.round(value) || 1));
-    targetInput.value = String(target);
+  const showNumber = (n) => String(n).replace('.', lang === 'de' ? ',' : '.');
+  const clampTarget = (value) => {
+    const n = M.cleanAmount(value) ?? 0;
+    if (type === 'sum') return n > 0 ? n : 1;
+    return Math.min(M.MAX_TARGET, Math.max(1, Math.round(n) || 1));
   };
+  const setTarget = (value) => {
+    target = clampTarget(value);
+    targetInput.value = showNumber(target);
+  };
+  setTarget(target);
   targetInput.addEventListener('input', () => {
-    const v = parseInt(targetInput.value, 10);
-    if (v >= 1) target = Math.min(M.MAX_TARGET, v);
+    const n = M.cleanAmount(targetInput.value);
+    if (n && n > 0) target = clampTarget(n);
   });
   targetInput.addEventListener('blur', () => setTarget(target));
+  const unitInput = h('input', {
+    type: 'text',
+    id: 'habit-unit',
+    maxlength: M.MAX_UNIT,
+    autocomplete: 'off',
+    placeholder: t('unitPlaceholder'),
+    value: draft?.unit ?? editing?.unit ?? '',
+  });
+  const unitField = h('div', { class: 'unit-field', hidden: type !== 'sum' }, h('label', { class: 'field-label', for: 'habit-unit' }, t('unit')), unitInput);
   const targetField = h(
     'div',
-    { class: 'target-field', hidden: type !== 'count' },
+    { class: 'target-field', hidden: !hasTarget(type) },
     h('label', { class: 'field-label', for: 'habit-target' }, t('dailyTarget')),
     h(
       'div',
@@ -944,7 +1159,9 @@ function HabitFormView([id], query) {
           checked: value === type,
           onchange: () => {
             type = value;
-            targetField.hidden = type !== 'count';
+            targetField.hidden = !hasTarget(type);
+            unitField.hidden = type !== 'sum';
+            setTarget(target);
           },
         }),
         h(
@@ -990,6 +1207,7 @@ function HabitFormView([id], query) {
       noteInput,
       h('fieldset', {}, h('legend', { class: 'field-label' }, t('goalType')), typePicker),
       targetField,
+      unitField,
       h('fieldset', {}, h('legend', { class: 'field-label' }, t('category')), picker),
       h('div', { class: 'form-actions' }, saveBottom),
     ),

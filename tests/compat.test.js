@@ -62,3 +62,17 @@ test('backup-v4.json (App 1.4): Notizen und Reihenfolge bleiben erhalten', () =>
   assert.equal(M.activeHabits(s)[0].id, 'obst');
   assert.equal(M.getCount(s, 'obst', '2026-12-11'), 5, 'Daten aus Version 3 sind noch da');
 });
+
+test('backup-v5.json (App 1.6): Ziel-Typ „Summe“ mit Mengen und Einheit', () => {
+  const s = load('backup-v5.json');
+  const h = s.habits.trinken;
+  assert.equal(M.habitType(h), 'sum');
+  assert.equal(h.target, 30);
+  assert.equal(h.unit, 'dl');
+  assert.equal(M.daySum(s, 'trinken', '2026-12-14'), 30.5);
+  assert.equal(M.isDone(s, h, '2026-12-14'), true);
+  assert.equal(M.daySum(s, 'trinken', '2026-12-15'), 1, 'gelöschter Eintrag zählt nicht');
+  assert.equal(M.isDone(s, h, '2026-12-15'), false);
+  assert.deepEqual([...M.doneDays(s, h, '2026-12-15')], ['2026-12-14']);
+  assert.equal(M.getNote(s, 'lesen'), 'Abends statt Handy.\nZiel: 12 Bücher im Jahr.', 'Daten aus Version 4 sind noch da');
+});

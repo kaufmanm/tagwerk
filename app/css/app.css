@@ -365,11 +365,12 @@ h1:focus {
 
 .group-toggle {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: 8px;
-  width: calc(100% + 12px);
+  min-width: 0;
   min-height: 44px;
-  margin: -10px -6px -10px -6px;
+  margin: -10px 0 -10px -6px;
   padding: 0 6px;
   border: 0;
   border-radius: 10px;
@@ -380,6 +381,36 @@ h1:focus {
   text-transform: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+.group-add {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin: -10px -8px -10px 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--c, var(--accent));
+  cursor: pointer;
+}
+
+.group-add .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.group-add:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 0;
+}
+
+@media (hover: hover) {
+  .group-add:hover {
+    background: var(--chip);
+  }
 }
 
 .group-toggle:focus-visible {
@@ -444,47 +475,6 @@ h1:focus {
   outline-offset: -3px;
 }
 
-.group-title .grip {
-  width: 44px;
-  height: 40px;
-  margin: -8px -6px -8px auto;
-}
-
-.sort-row {
-  gap: 14px;
-  padding-left: 16px;
-}
-
-.sort-row .row-title {
-  flex: 1;
-  min-width: 0;
-  padding: 10px 0;
-}
-
-.type-dot {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--c, var(--accent)) 18%, transparent);
-  color: var(--c, var(--accent));
-}
-
-.type-dot .icon {
-  width: 16px;
-  height: 16px;
-}
-
-.sort-hint {
-  margin: 4px 4px 0;
-}
-
-.sort-entry {
-  margin-top: 28px;
-}
-
 .sorting-active > * {
   transition: transform 0.15s ease;
 }
@@ -505,10 +495,39 @@ h1:focus {
   display: none;
 }
 
-.group.dragging {
-  border-radius: var(--radius);
-  background: var(--bg);
-  box-shadow: 0 8px 30px rgb(0 0 0 / 0.18);
+/* Heute: Gewohnheit samt Teilzielen/Einträgen als ein verschiebbares Element */
+.list > .item {
+  position: relative;
+}
+
+.list > .item.dragging {
+  background: var(--card);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
+}
+
+.list > .item + .item > .row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 58px;
+  right: 0;
+  border-top: 1px solid var(--border);
+}
+
+.list > .item.dragging > .row::before,
+.list > .item.dragging + .item > .row::before {
+  display: none;
+}
+
+.habit .habit-grip {
+  width: 36px;
+  height: 44px;
+  margin-left: 0;
+}
+
+.habit .habit-grip .icon {
+  width: 20px;
+  height: 20px;
 }
 
 .group-hint {
@@ -761,13 +780,80 @@ input[type='text'].sub-input {
   padding: 6px 10px;
 }
 
-.list > .subs + .row::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 58px;
-  right: 0;
-  border-top: 1px solid var(--border);
+/* Summe: Einträge mit Menge */
+.sub-text .sub-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.sub-text:has(.sub-amount) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sub-amount {
+  flex: none;
+  color: var(--muted);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sum-edit {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding-bottom: 4px;
+}
+
+.sum-fields {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+input[type='text'].sub-amount-input {
+  flex: none;
+  width: 72px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.sub-unit {
+  flex: none;
+  margin-left: -2px;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.recent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-left: 14px;
+}
+
+.recent-chip {
+  min-height: 34px;
+  padding: 4px 12px;
+  border: 1.5px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+.recent-chip:active {
+  background: var(--chip);
+}
+
+.unit-field {
+  margin-top: 4px;
+}
+
+input#habit-unit {
+  max-width: 220px;
 }
 
 @keyframes pop {

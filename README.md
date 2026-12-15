@@ -17,14 +17,16 @@ Betrieben von der **DeepDB GmbH** ([deepdb.ch](https://deepdb.ch)). Kostenlos, o
 ## Funktionen
 
 - **Kein Limit** bei der Anzahl der Gewohnheiten
-- **Vier Ziel-Typen** pro Gewohnheit:
+- **Fünf Ziel-Typen** pro Gewohnheit:
   - *To-do*: leeres Kästchen zum Abhaken (z. B. Zahnseide)
   - *Not-to-do*: ist jeden Tag abgehakt, Haken entfernen = nicht eingehalten (z. B. kein rotes Fleisch)
   - *Anzahl*: pro Tag mit Tippen hochzählen bis zum Ziel (z. B. 5 Früchte & Gemüse)
   - *Teilziele*: mit „+“ Teilschritte als Zeilen festhalten, Kästchen = Gesamtziel erreicht (z. B. 100 g Protein)
+  - *Summe*: Einträge mit Menge erfassen, Tagwerk zählt sie bis zum Ziel zusammen (z. B. 30 dl Flüssigkeit: Kaffee 1 dl, Wasser 2 dl …); zuletzt benutzte Einträge mit einem Tipp wiederholen
 - **Klare Kategorien** mit Farbe und Emoji; eigene anlegen, umbenennen, löschen
 - **Kategorien ein- und ausklappen:** Tipp auf den Kategorie-Titel auf „Heute“ (wird pro Gerät gemerkt)
-- **Reihenfolge frei wählbar:** Kategorien und Gewohnheiten am Griff ≡ verschieben (Heute → „Reihenfolge ändern“ oder in der Kategorienliste)
+- **Reihenfolge frei wählbar:** Gewohnheiten am Griff ≡ direkt auf „Heute“ verschieben, Kategorien in der Kategorienliste
+- **Pro Kategorie ein „+“** auf „Heute“: neue Gewohnheit direkt in dieser Kategorie anlegen
 - **Abhaken und Rückgängig**: Tippen hakt ab, nochmal tippen entfernt den Haken; jede Änderung (auch Löschen) lässt sich per „Rückgängig“ zurücknehmen
 - **Letzte 7 Tage** auf dem Startbildschirm, Monatskalender pro Gewohnheit zum Nachtragen, Serien und Gesamtzahl
 - **Notiz pro Gewohnheit** direkt unter dem Titel und im Bearbeiten-Formular (wird automatisch gespeichert und synchronisiert)

@@ -146,3 +146,50 @@ test('Notizen: setzen, ändern, Sync unabhängig von Umbenennen/Verschieben', ()
   const cleaned = M.sanitize({ ...JSON.parse(JSON.stringify(phone)), notes: { h: { text: 42, t: 1 }, 'x y': { text: 'a', t: 1 } } });
   assert.deepEqual(cleaned.notes, { h: { text: '', t: 1 } });
 });
+
+test('Summe: Mengen addieren, Einheit, Ziel, Bearbeiten, letzte Einträge, Sync', () => {
+  const day = '2026-12-15';
+  let s = M.addHabit(M.emptyState(), { id: 'h', name: 'Flüssigkeit', categoryId: 'health', type: 'sum', target: '30', unit: '  dl ' }, 1);
+  assert.equal(s.habits.h.target, 30);
+  assert.equal(s.habits.h.unit, 'dl');
+  assert.equal(M.addSubgoal(s, 'h', day, { text: '  ' }), s, 'leer: nichts');
+  s = M.addSubgoal(s, 'h', day, { id: 'a', text: 'Kaffee', amount: 1 }, 10);
+  s = M.addSubgoal(s, 'h', day, { id: 'b', text: 'Wasser', amount: '2,5' }, 11);
+  s = M.addSubgoal(s, 'h', day, { id: 'c', text: '', amount: 0.1 }, 12);
+  s = M.addSubgoal(s, 'h', day, { id: 'd', text: 'Tee', amount: 0.2 }, 13);
+  assert.equal(M.daySum(s, 'h', day), 3.8, 'keine Rundungsfehler (0.1 + 0.2)');
+  assert.equal(M.isDone(s, s.habits.h, day), false);
+  s = M.updateSubgoal(s, 'h', day, 'b', { amount: 26.2 }, 14);
+  assert.equal(M.daySubgoals(s, 'h', day).find((g) => g.id === 'b').text, 'Wasser', 'Text bleibt');
+  assert.equal(M.daySum(s, 'h', day), 27.5);
+  s = M.updateSubgoal(s, 'h', day, 'c', { amount: 2.6 }, 15);
+  assert.equal(M.daySum(s, 'h', day), 30);
+  assert.equal(M.isDone(s, s.habits.h, day), true);
+  assert.deepEqual([...M.doneDays(s, s.habits.h, day)], [day]);
+  assert.deepEqual(M.recentEntries(s, 'h').map((g) => `${g.text}:${g.amount}`), ['Tee:0.2', ':2.6', 'Wasser:26.2', 'Kaffee:1'], 'nach Zeitpunkt des Eintrags');
+  // Typwechsel entfernt Einheit, zurück auf Summe behält Ziel
+  const asTodo = M.updateHabit(s, 'h', { type: 'todo' }, 20);
+  assert.equal(asTodo.habits.h.unit, undefined);
+  assert.equal(asTodo.habits.h.target, undefined);
+  assert.equal(M.updateHabit(s, 'h', { unit: 'Liter', target: 3 }, 21).habits.h.unit, 'Liter');
+  // Werte prüfen
+  assert.equal(M.cleanAmount('-1'), null);
+  assert.equal(M.cleanAmount('abc'), null);
+  assert.equal(M.cleanAmount('  '), null, 'leeres Feld ist keine 0');
+  assert.equal(M.cleanAmount(1e9), M.MAX_AMOUNT);
+  assert.equal(M.cleanAmount('1.234'), 1.23);
+  // Sync: zwei Geräte tragen gleichzeitig ein
+  const phone = M.addSubgoal(s, 'h', '2026-12-16', { id: 'p', text: 'Kaffee', amount: 1 }, 30);
+  const mac = M.addSubgoal(s, 'h', '2026-12-16', { id: 'm', text: 'Wasser', amount: 2 }, 31);
+  const merged = M.merge(phone, mac);
+  assert.equal(M.canonical(merged), M.canonical(M.merge(mac, phone)));
+  assert.equal(M.daySum(merged, 'h', '2026-12-16'), 3);
+  // sanitize: Menge bleibt, Eintrag ohne Text und ohne Menge gilt als gelöscht
+  const raw = JSON.parse(JSON.stringify(merged));
+  raw.subgoals.h['2026-12-16'].z = { id: 'z', text: '', amount: 0, at: 40, t: 40 };
+  raw.habits.h.unit = 'x'.repeat(50);
+  const clean = M.sanitize(raw);
+  assert.equal(M.daySum(clean, 'h', '2026-12-16'), 3);
+  assert.equal(clean.subgoals.h['2026-12-16'].z.deleted, true);
+  assert.equal(clean.habits.h.unit.length, M.MAX_UNIT);
+});
