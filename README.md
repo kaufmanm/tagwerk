@@ -2,9 +2,19 @@
 
 Einfacher Gewohnheits-Tracker als Web-App: läuft in jedem aktuellen Browser, lässt sich auf iPhone und Android wie eine App auf den Home-Bildschirm legen und funktioniert offline.
 
-**Direkt nutzen:** https://kaufmanm.github.io/tagwerk/
+## Direkt ausprobieren
+
+**👉 https://kaufmanm.github.io/tagwerk/**
+
+Die App läuft dort fertig eingerichtet. Kein Konto, keine Installation, kostenlos.
+
+- **Dropbox-Sync ist bereits eingerichtet:** In der App unter Einstellungen → „Mit Dropbox verbinden“ mit der eigenen Dropbox anmelden. Danach gleicht Tagwerk Handy, Tablet und Computer automatisch ab. Die Daten liegen in deiner Dropbox im App-Ordner (`Apps/…/tagwerk.json`); Tagwerk sieht nur diesen Ordner, und niemand sonst erhält deine Daten.
+- **Als App aufs Handy:** iPhone: in Safari „Teilen“ → „Zum Home-Bildschirm“. Android: Chrome-Menü ⋮ → „App installieren“. Details unter [Auf dem Handy installieren](#auf-dem-handy-installieren).
+- **Ohne Dropbox** bleiben die Daten nur auf dem Gerät. Sichern und umziehen geht über Einstellungen → „Daten exportieren“.
 
 Betrieben von der **DeepDB GmbH** ([deepdb.ch](https://deepdb.ch)). Kostenlos, ohne Gewähr (siehe [Lizenz](#lizenz) und in der App unter Einstellungen → „Datenschutz & Haftung“).
+
+## Funktionen
 
 - **Kein Limit** bei der Anzahl der Gewohnheiten
 - **Vier Ziel-Typen** pro Gewohnheit:
@@ -17,7 +27,7 @@ Betrieben von der **DeepDB GmbH** ([deepdb.ch](https://deepdb.ch)). Kostenlos, o
 - **Reihenfolge frei wählbar:** Kategorien und Gewohnheiten am Griff ≡ verschieben (Heute → „Reihenfolge ändern“ oder in der Kategorienliste)
 - **Abhaken und Rückgängig**: Tippen hakt ab, nochmal tippen entfernt den Haken; jede Änderung (auch Löschen) lässt sich per „Rückgängig“ zurücknehmen
 - **Letzte 7 Tage** auf dem Startbildschirm, Monatskalender pro Gewohnheit zum Nachtragen, Serien und Gesamtzahl
-- **Notiz pro Gewohnheit** in der Detailansicht (wird automatisch gespeichert und synchronisiert)
+- **Notiz pro Gewohnheit** direkt unter dem Titel und im Bearbeiten-Formular (wird automatisch gespeichert und synchronisiert)
 - **Daten lokal** im Browser, **Export/Import** als JSON-Datei, optional **Sync über Dropbox**
 - Deutsch und Englisch, Hell- und Dunkelmodus, offline nutzbar
 
@@ -64,7 +74,9 @@ npm test
 - **Export** (Einstellungen → Daten exportieren) erzeugt `tagwerk-backup-JJJJ-MM-TT.json`. Auf dem Handy öffnet sich das Teilen-Menü, so kannst du die Datei z. B. in „Dateien“ sichern.
 - **Import**: „Zusammenführen“ ergänzt die vorhandenen Daten, „Ersetzen“ löscht vorher alles auf diesem Gerät.
 
-## Dropbox-Sync einrichten (einmalig, ca. 5 Minuten)
+## Dropbox-Sync für eine eigene Installation einrichten
+
+> Für https://kaufmanm.github.io/tagwerk/ ist das bereits erledigt – dort einfach in der App verbinden. Die folgenden Schritte brauchst du nur, wenn du Tagwerk selbst betreibst (Fork, eigene Adresse) oder lokal mit Dropbox testen willst. Dauer: einmalig ca. 5 Minuten.
 
 Der Sync läuft direkt zwischen Browser und Dropbox: ohne eigenen Server und ohne App-Secret (OAuth mit PKCE). Tagwerk speichert eine Datei `tagwerk.json` im App-Ordner der Dropbox. Mehrere Geräte werden zusammengeführt; pro Eintrag gewinnt die neueste Änderung, nichts wird blind überschrieben.
 

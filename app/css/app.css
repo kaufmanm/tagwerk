@@ -128,7 +128,7 @@ h1:focus {
   top: 0;
   z-index: 10;
   display: grid;
-  grid-template-columns: minmax(88px, 1fr) auto minmax(88px, 1fr);
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
   align-items: center;
   gap: 4px;
   min-height: calc(52px + var(--safe-top));
@@ -967,6 +967,10 @@ input[type='text'].sub-input {
   box-shadow: 0 0 0 2px var(--accent);
 }
 
+.group + .stats {
+  margin-top: 22px;
+}
+
 .stats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1099,7 +1103,8 @@ fieldset > legend.field-label + * {
   letter-spacing: 0;
 }
 
-input[type='text'] {
+input[type='text'],
+textarea.form-note {
   width: 100%;
   min-height: 50px;
   padding: 12px 14px;
@@ -1109,7 +1114,18 @@ input[type='text'] {
   font-size: max(16px, 1rem);
 }
 
-input[type='text']:focus {
+textarea.form-note {
+  display: block;
+  min-height: 74px;
+  color: inherit;
+  font-family: inherit;
+  line-height: 1.45;
+  resize: none;
+  overflow: hidden;
+}
+
+input[type='text']:focus,
+textarea.form-note:focus {
   outline: none;
   border-color: var(--accent);
 }

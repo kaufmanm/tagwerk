@@ -761,6 +761,7 @@ function HabitDetailView([id]) {
       ),
       type === 'avoid' ? h('p', { class: 'muted small type-note' }, t('avoidHint')) : null,
     ),
+    group(t('note'), h('div', { class: 'card note-card' }, noteField(habit)), t('noteHint')),
     h(
       'div',
       { class: 'stats' },
@@ -768,10 +769,20 @@ function HabitDetailView([id]) {
       stat(t('bestStreak'), tn('days', bestStreak(days))),
       stat(t('total'), String(days.size)),
     ),
-    group(t('note'), h('div', { class: 'card note-card' }, noteField(habit)), t('noteHint')),
     group(t('history'), calendar, t(type === 'count' ? 'historyHintCount' : 'historyHint')),
     h('div', { class: 'danger-zone' }, button(t('deleteHabit'), () => deleteHabit(habit), 'danger', 'trash', { k: 'delete' })),
   );
+}
+
+/** Textfeld wächst mit dem Inhalt; liefert die Funktion zum Nachmessen. */
+function autoGrow(field) {
+  const grow = () => {
+    field.style.setProperty('height', 'auto');
+    field.style.setProperty('height', `${field.scrollHeight + 2}px`);
+  };
+  field.addEventListener('input', grow);
+  requestAnimationFrame(grow);
+  return grow;
 }
 
 /** Notizfeld: speichert beim Tippen (kurz verzögert) und beim Verlassen. */
@@ -792,16 +803,12 @@ function noteField(habit) {
     timer = null;
     commit((s) => M.setNote(s, habit.id, field.value));
   };
-  const grow = () => {
-    field.style.setProperty('height', 'auto');
-    field.style.setProperty('height', `${field.scrollHeight + 2}px`);
-  };
+  autoGrow(field);
   field.addEventListener('focus', () => {
     ui.suppressRefresh = true;
     ui.flushNote = save;
   });
   field.addEventListener('input', () => {
-    grow();
     clearTimeout(timer);
     timer = setTimeout(save, 500);
   });
@@ -810,7 +817,6 @@ function noteField(habit) {
     ui.flushNote = null;
     ui.suppressRefresh = false;
   });
-  requestAnimationFrame(grow);
   return field;
 }
 
@@ -851,6 +857,16 @@ function HabitFormView([id], query) {
     value: draft ? draft.name : editing?.name ?? '',
     required: true,
   });
+  const noteInput = h('textarea', {
+    id: 'habit-form-note',
+    class: 'form-note',
+    rows: 2,
+    maxlength: M.MAX_NOTE,
+    placeholder: t('notePlaceholder'),
+    'data-k': 'form-note',
+  });
+  noteInput.value = draft ? draft.note ?? '' : editing ? M.getNote(s, id) : '';
+  autoGrow(noteInput);
   const saveTop = h('button', { type: 'submit', form: 'habit-form', class: 'text-btn strong' }, t('save'));
   const saveBottom = button(t('save'), null, 'primary', 'check', { type: 'submit' });
   const updateButtons = () => {
@@ -866,17 +882,19 @@ function HabitFormView([id], query) {
     const name = nameInput.value.trim();
     if (!name) return;
     const goal = { type, target: type === 'count' ? target : undefined };
+    const note = noteInput.value;
     if (editing) {
-      commit((st) => M.updateHabit(st, id, { name, categoryId: selected, ...goal }));
+      commit((st) => M.setNote(M.updateHabit(st, id, { name, categoryId: selected, ...goal }), id, note));
     } else {
-      commit((st) => M.addHabit(st, { name, categoryId: selected, ...goal }));
+      const newHabitId = M.newId();
+      commit((st) => M.setNote(M.addHabit(st, { id: newHabitId, name, categoryId: selected, ...goal }), newHabitId, note));
       prefs.set('lastCategory', selected);
     }
     back(cancelTo);
   }
 
   function newCategory() {
-    ui.habitDraft = { habitId: id ?? null, name: nameInput.value, categoryId: selected, type, target };
+    ui.habitDraft = { habitId: id ?? null, name: nameInput.value, note: noteInput.value, categoryId: selected, type, target };
     go('/category/new?for=habit');
   }
 
@@ -968,6 +986,8 @@ function HabitFormView([id], query) {
       { id: 'habit-form', class: 'form', onsubmit: save },
       h('label', { class: 'field-label', for: 'habit-name' }, t('name')),
       nameInput,
+      h('label', { class: 'field-label', for: 'habit-form-note' }, t('note')),
+      noteInput,
       h('fieldset', {}, h('legend', { class: 'field-label' }, t('goalType')), typePicker),
       targetField,
       h('fieldset', {}, h('legend', { class: 'field-label' }, t('category')), picker),
