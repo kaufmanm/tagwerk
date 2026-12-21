@@ -9,11 +9,15 @@ let state = emptyState();
 const listeners = new Set();
 const errorListeners = new Set();
 let askedPersistence = false;
+let hadData = false;
 // Gespeicherte Daten stammen von einer neueren App-Version (z. B. in einem anderen Tab schon
 // aktualisiert). Dann nichts speichern, damit diese ältere Version sie nicht überschreibt.
 let newerData = false;
 
 export const hasNewerData = () => newerData;
+
+/** Lagen beim Start schon Daten auf diesem Gerät? Wenn nicht, ist es ein neues Profil. */
+export const hadStoredData = () => hadData;
 
 export function loadState() {
   let raw = null;
@@ -23,6 +27,7 @@ export function loadState() {
     // Speicher gesperrt (z. B. strenge Datenschutz-Einstellungen)
   }
   if (!raw) return;
+  hadData = true;
   try {
     state = sanitize(JSON.parse(raw));
   } catch (err) {

@@ -1,12 +1,14 @@
+import { companionSvg, companionView, createCompanion, isCompanion } from './companion.js';
 import { APP_VERSION, BUILD } from './config.js';
 import { addDays, fromKey, lastDays, monthGrid, todayKey } from './dates.js';
 import * as dbx from './dropbox.js';
+import { dropUntouchedExamples, seedExamples } from './examples.js';
 import { dateWithWeekday, dayMonth, dayNumber, monthTitle, timeOrDate, weekdayHeaders, weekdayLong, weekdayShort } from './format.js';
 import { categoryName, colorName, firstWeekday, lang, locale, t, tn } from './i18n.js';
 import * as M from './model.js';
 import { privacySections } from './privacy.js';
 import { bestStreak, bestWeekStreak, currentStreak, currentWeekStreak } from './stats.js';
-import { commit, getState, hasNewerData, loadState, onPersistError, subscribe } from './store.js';
+import { commit, getState, hadStoredData, hasNewerData, loadState, onPersistError, subscribe } from './store.js';
 import { hasPendingSync, onSyncStatus, POLL_INTERVAL, pollSync, scheduleSync, syncNow, syncStatus } from './sync.js';
 import { button, confirmDialog, dragBetween, h, icon, iconButton, sortable, toast, vibrate } from './ui.js';
 
@@ -54,7 +56,28 @@ const ui = {
   subgoalEdit: null, // { hid, day, sid, text } – Teilziel, das gerade getippt wird
   updateReady: false, // neue App-Version ist aktiv, Neuladen zeigt sie
   flushNote: null, // speichert eine gerade getippte Notiz sofort (z. B. wenn die App in den Hintergrund geht)
+  welcome: false, // Erststart: Frage nach Hund oder Katze
 };
+
+// Begleiter (Hund/Katze/keiner): Wahl gilt nur auf diesem Gerät.
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const pal = createCompanion({ reducedMotion });
+pal.setKind(prefs.get('companion'));
+let palTimer = 0;
+
+function setCompanion(kind) {
+  const value = isCompanion(kind) ? kind : 'none';
+  prefs.set('companion', value);
+  pal.setKind(value);
+}
+
+/** Nach bewusstem Abhaken: kurze Reaktion; danach neu zeichnen, damit die Pose zurückgeht. */
+function cheer() {
+  const started = pal.react();
+  if (!started) return;
+  clearTimeout(palTimer);
+  palTimer = setTimeout(refresh, started.duration + 30);
+}
 
 const TYPE_ICONS = { todo: 'circle', weekly: 'calendar', avoid: 'ban', count: 'hash', subgoals: 'list', sum: 'sigma' };
 
@@ -151,7 +174,7 @@ addEventListener('popstate', () => route('pop'));
 
 function draw() {
   const focusKey = document.activeElement?.dataset?.k;
-  root.replaceChildren(current.route.view(current.params, current.query));
+  root.replaceChildren(ui.welcome ? WelcomeView() : current.route.view(current.params, current.query));
   ui.popId = null;
   if (focusKey) root.querySelector(`[data-k="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
 }
@@ -452,15 +475,19 @@ function weekStrip(s, habits) {
 
 function progressCard(done, total) {
   const pct = Math.round((done / total) * 100);
+  const text = h('strong', {}, done === total ? t('allDone') : t('doneOf', { done, total }));
+  const bar = h(
+    'div',
+    { class: 'bar', role: 'progressbar', 'aria-label': t('progress'), 'aria-valuemin': 0, 'aria-valuemax': total, 'aria-valuenow': done },
+    h('span', { style: { '--p': pct } }),
+  );
+  const kind = pal.kind;
+  if (!kind) return h('section', { class: 'card progress' }, text, bar);
   return h(
     'section',
-    { class: 'card progress' },
-    h('strong', {}, done === total ? t('allDone') : t('doneOf', { done, total })),
-    h(
-      'div',
-      { class: 'bar', role: 'progressbar', 'aria-label': t('progress'), 'aria-valuemin': 0, 'aria-valuemax': total, 'aria-valuenow': done },
-      h('span', { style: { '--p': pct } }),
-    ),
+    { class: 'card progress with-companion' },
+    h('div', { class: 'progress-main' }, text, bar),
+    companionView(kind, pal.current(), t('companionLabel', { name: t(`companion_${kind}`) })),
   );
 }
 
@@ -528,7 +555,7 @@ function habitRow(s, x, day, withGrip = false) {
             role: 'checkbox',
             'aria-checked': String(on),
             'data-k': `chk-${x.id}`,
-            onclick: () => toggleDone(x, day),
+            onclick: () => toggleDone(x, day, true),
           },
           checkCircle(),
           h('span', { class: 'row-text' }, h('span', { class: 'row-title' }, x.name), subLine),
@@ -563,10 +590,12 @@ function habitRow(s, x, day, withGrip = false) {
   );
 }
 
-function toggleDone(habit, day) {
+/** cheerUp: bewusst auf „Heute“ abgehakt → der Begleiter darf sich mitfreuen (nicht bei Not-to-dos). */
+function toggleDone(habit, day, cheerUp = false) {
   const type = M.habitType(habit);
   const was = type === 'weekly' ? M.isChecked(getState(), habit.id, day) : M.isDone(getState(), habit, day);
   ui.popId = was ? null : `${habit.id}|${day}`;
+  if (cheerUp && !was && type !== 'avoid') cheer();
   commit((s) => M.setCheck(s, habit.id, day, !was));
   vibrate(was ? 8 : 15);
   const undo = () => commit((s) => M.setCheck(s, habit.id, day, was));
@@ -1522,6 +1551,84 @@ function CategoryFormView([id], query) {
   );
 }
 
+// ---------- Begleiter ----------
+
+/** Erststart: einmal fragen, nichts erzwingen. Jede Antwort führt direkt zu „Heute“. */
+function WelcomeView() {
+  const choose = (kind) => {
+    setCompanion(kind);
+    prefs.set('welcomeDone', true);
+    prefs.set('welcomePending', undefined);
+    ui.welcome = false;
+    replace('/');
+    root.querySelector('h1')?.focus({ preventScroll: true });
+  };
+  const pick = (kind) =>
+    h(
+      'button',
+      { type: 'button', class: `welcome-pick companion-opt companion-opt-${kind}`, 'data-k': `welcome-${kind}`, onclick: () => choose(kind) },
+      companionSvg(kind),
+      h('span', {}, t(`companion_${kind}`)),
+    );
+  setTimeout(() => root.querySelector('.welcome h1')?.focus({ preventScroll: true }), 0);
+  return h(
+    'div',
+    { class: 'view welcome' },
+    h('h1', { tabindex: -1 }, t('welcomeQuestion')),
+    h('p', { class: 'muted' }, t('welcomeText')),
+    h('div', { class: 'welcome-picks' }, pick('dog'), pick('cat')),
+    h('button', { type: 'button', class: 'text-btn welcome-skip', 'data-k': 'welcome-skip', onclick: () => choose('none') }, t('welcomeSkip')),
+  );
+}
+
+function companionPicker() {
+  const selected = pal.kind ?? 'none';
+  return h(
+    'div',
+    { class: 'type-options companion-options', role: 'radiogroup', 'aria-label': t('companion') },
+    ['none', 'dog', 'cat'].map((kind) =>
+      h(
+        'label',
+        { class: `type-opt companion-opt companion-opt-${kind}` },
+        h('input', {
+          type: 'radio',
+          name: 'companion',
+          value: kind,
+          checked: kind === selected,
+          'data-k': `companion-${kind}`,
+          onchange: () => {
+            setCompanion(kind);
+            draw();
+          },
+        }),
+        h(
+          'span',
+          { class: 'type-body' },
+          kind === 'none' ? h('span', { class: 'companion-none', 'aria-hidden': 'true' }, icon('ban')) : companionSvg(kind),
+          h('strong', {}, t(`companion_${kind}`)),
+        ),
+      ),
+    ),
+  );
+}
+
+/** Neues Profil: Beispiele anlegen und einmal nach dem Begleiter fragen. */
+function startFresh() {
+  if (hadStoredData() || hasNewerData() || dbx.isConnected() || prefs.get('examplesSeeded')) return;
+  const t0 = M.stamp();
+  commit((s) => seedExamples(s, (key) => t(key), t0));
+  prefs.set('examplesSeeded', t0);
+  if (!prefs.get('welcomeDone') && prefs.get('companion') === undefined) prefs.set('welcomePending', true);
+}
+
+/** Kommen fremde Daten dazu, verschwinden unberührte Beispiele wieder. */
+function dropExamplesIfForeign() {
+  const seedT = prefs.get('examplesSeeded');
+  if (!seedT) return;
+  const next = dropUntouchedExamples(getState(), seedT, M.stamp());
+  if (next !== getState()) commit(() => next);
+}
+
 // ---------- Einstellungen ----------
 
 function SettingsView() {
@@ -1533,6 +1640,7 @@ function SettingsView() {
     topbar({ left: backButton('/'), title: t('settings') }),
     appNotice(),
     group(null, h('div', { class: 'card list' }, linkRow('grid', t('manageCategories'), () => go('/categories'), 'categories'))),
+    group(t('companion'), companionPicker(), t('companionHint')),
     group(t('dropbox'), dropboxCard(st)),
     group(
       t('data'),
@@ -1635,6 +1743,7 @@ async function afterConnect() {
   }
   refresh();
   await syncNow();
+  dropExamplesIfForeign();
   refresh();
 }
 
@@ -1729,6 +1838,7 @@ async function importText(text) {
   });
   if (!choice) return;
   commit((s) => (choice === 'merge' ? M.merge(s, data) : M.importReplace(data)));
+  if (choice === 'merge') dropExamplesIfForeign();
   toast(t('importDone'));
 }
 
@@ -1782,6 +1892,8 @@ function checkDay() {
 function start() {
   document.documentElement.lang = lang;
   loadState();
+  startFresh();
+  ui.welcome = !!prefs.get('welcomePending') && !prefs.get('welcomeDone') && prefs.get('companion') === undefined;
   onPersistError(() => toast(t('storageFull')));
   subscribe((source) => {
     if (source === 'local') scheduleSync();
