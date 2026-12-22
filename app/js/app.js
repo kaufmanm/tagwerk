@@ -70,7 +70,7 @@ function setCompanion(kind) {
   pal.setKind(value);
 }
 
-/** Nach bewusstem Abhaken: kurze Reaktion über den ganzen Bildschirm, jedes Mal (ersetzt eine laufende). */
+/** Nach bewusstem Abhaken oder erreichtem Zähl-/Summenziel: kurze Reaktion über den ganzen Bildschirm, jedes Mal (ersetzt eine laufende). */
 function cheer() {
   const started = pal.react({ interrupt: true });
   if (started) showStage(started.kind, started);
@@ -629,7 +629,7 @@ function changeCount(habit, day, delta) {
   const before = M.getCount(getState(), habit.id, day);
   const n = Math.min(M.MAX_COUNT, Math.max(0, before + delta));
   if (n === before) return;
-  setCountWithUndo(habit, day, before, n);
+  setCountWithUndo(habit, day, before, n, true);
 }
 
 /** Kalender bei „Summe“: Einträge werden auf „Heute“ erfasst (die letzten 7 Tage). */
@@ -649,9 +649,11 @@ function toggleCountDay(habit, day) {
   setCountWithUndo(habit, day, before, before >= target ? 0 : target);
 }
 
-function setCountWithUndo(habit, day, before, n) {
+/** cheerUp: auf „Heute“ gezählt → beim Erreichen des Ziels freut sich der Begleiter mit. */
+function setCountWithUndo(habit, day, before, n, cheerUp = false) {
   const target = habit.target ?? 1;
   const reached = n >= target && before < target;
+  if (cheerUp && reached) cheer();
   ui.popId = reached ? `${habit.id}|${day}` : null;
   commit((s) => M.setCount(s, habit.id, day, n));
   vibrate(reached ? 15 : 8);
@@ -910,12 +912,14 @@ function finishSumEntry(habit, edit, save, fromBlur) {
   const target = habit.target ?? 1;
   if (edit.sid) {
     commit((s) => M.updateSubgoal(s, habit.id, edit.day, edit.sid, { text, amount: amount ?? '' }));
+    if (M.daySum(getState(), habit.id, edit.day) >= target && before < target) cheer();
   } else {
     const id = M.newId();
     commit((s) => M.addSubgoal(s, habit.id, edit.day, { id, text, amount: amount ?? undefined }));
     const total = M.daySum(getState(), habit.id, edit.day);
     const reached = total >= target && before < target;
     ui.popId = reached ? `${habit.id}|${edit.day}` : null;
+    if (reached) cheer();
     vibrate(reached ? 15 : 8);
     toast(t('entryAdded', { name: habit.name, total: fmtAmount(total), target: fmtAmount(target, habit.unit) }), () =>
       commit((s) => M.setSubgoalDeleted(s, habit.id, edit.day, id, true)),
