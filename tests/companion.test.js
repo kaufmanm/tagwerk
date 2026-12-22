@@ -65,3 +65,18 @@ test('Wechsel des Tiers beendet die laufende Reaktion', () => {
   c.setKind('cat');
   assert.equal(c.current(), null);
 });
+
+test('interrupt: jedes Abhaken startet sofort eine neue, andere Reaktion', () => {
+  let now = 0;
+  const c = createCompanion({ now: () => now });
+  c.setKind('cat');
+  const seen = [];
+  for (let i = 0; i < 20; i++) {
+    const r = c.react({ interrupt: true });
+    assert.ok(r, 'nie übergangen');
+    assert.equal(c.current().name, r.name, 'nur eine läuft');
+    seen.push(r.name);
+    now += 80;
+  }
+  for (let i = 1; i < seen.length; i++) assert.notEqual(seen[i], seen[i - 1]);
+});

@@ -2235,3 +2235,29 @@ input.target-input:focus {
   color: var(--muted);
   font-size: 0.9375rem;
 }
+
+/* Vollbild-Reaktion nach dem Abhaken (über allem ausser Hinweisen, fängt keine Tipps ab) */
+.companion-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: env(safe-area-inset-top) 4vw env(safe-area-inset-bottom);
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  pointer-events: none;
+  animation: stage-fade var(--d, 1.5s) ease both;
+}
+
+.companion-stage .companion {
+  width: min(92vw, 125vh, 720px);
+  height: auto;
+  aspect-ratio: 100 / 72;
+  margin: 0;
+}
+
+@keyframes stage-fade {
+  0% { opacity: 0; }
+  10%, 86% { opacity: 1; }
+  100% { opacity: 0; }
+}

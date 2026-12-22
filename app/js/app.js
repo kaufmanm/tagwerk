@@ -1,4 +1,4 @@
-import { companionSvg, companionView, createCompanion, isCompanion } from './companion.js';
+import { companionSvg, companionView, createCompanion, isCompanion, showStage } from './companion.js';
 import { APP_VERSION, BUILD } from './config.js';
 import { addDays, fromKey, lastDays, monthGrid, todayKey } from './dates.js';
 import * as dbx from './dropbox.js';
@@ -63,7 +63,6 @@ const ui = {
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pal = createCompanion({ reducedMotion });
 pal.setKind(prefs.get('companion'));
-let palTimer = 0;
 
 function setCompanion(kind) {
   const value = isCompanion(kind) ? kind : 'none';
@@ -71,12 +70,10 @@ function setCompanion(kind) {
   pal.setKind(value);
 }
 
-/** Nach bewusstem Abhaken: kurze Reaktion; danach neu zeichnen, damit die Pose zurückgeht. */
+/** Nach bewusstem Abhaken: kurze Reaktion über den ganzen Bildschirm, jedes Mal (ersetzt eine laufende). */
 function cheer() {
-  const started = pal.react();
-  if (!started) return;
-  clearTimeout(palTimer);
-  palTimer = setTimeout(refresh, started.duration + 30);
+  const started = pal.react({ interrupt: true });
+  if (started) showStage(started.kind, started);
 }
 
 const TYPE_ICONS = { todo: 'circle', weekly: 'calendar', avoid: 'ban', count: 'hash', subgoals: 'list', sum: 'sigma' };
@@ -507,7 +504,7 @@ function progressCard(tally) {
     'section',
     { class: 'card progress with-companion' },
     h('div', { class: 'progress-main' }, text, bar, avoid),
-    companionView(kind, pal.current(), t('companionLabel', { name: t(`companion_${kind}`) })),
+    companionView(kind, null, t('companionLabel', { name: t(`companion_${kind}`) })),
   );
 }
 

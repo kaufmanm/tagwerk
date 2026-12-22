@@ -51,8 +51,9 @@ export function shuffleBag(items, random = Math.random) {
 }
 
 /**
- * Zustand des Begleiters. Höchstens eine Reaktion gleichzeitig; Haken während einer laufenden
- * Reaktion werden nicht nachgeholt (keine Warteschlange).
+ * Zustand des Begleiters. Höchstens eine Reaktion gleichzeitig, nie eine Warteschlange.
+ * Standard: Haken während einer laufenden Reaktion werden übergangen. Mit { interrupt: true }
+ * löst jedes Abhaken eine neue Reaktion aus und beendet die vorige.
  */
 export function createCompanion({ now = () => Date.now(), random = Math.random, reducedMotion = () => false } = {}) {
   let kind = null;
@@ -69,10 +70,10 @@ export function createCompanion({ now = () => Date.now(), random = Math.random, 
       kind = next;
     },
     /** Nach bewusstem Abhaken aufrufen. Gibt die gestartete Reaktion zurück oder null. */
-    react() {
+    react({ interrupt = false } = {}) {
       if (!kind) return null;
       const t = now();
-      if (active && t < active.start + active.duration + REST) return null;
+      if (!interrupt && active && t < active.start + active.duration + REST) return null;
       const calm = reducedMotion();
       const name = calm ? CALM : bags[kind].next();
       active = { kind, name, start: t, duration: calm ? CALM_DURATION : REACTIONS[kind][name] };
@@ -176,6 +177,25 @@ function cat() {
 /** Zeichnung eines Begleiters, z. B. für die Auswahl in den Einstellungen. */
 export function companionSvg(kind) {
   return el('svg', { viewBox: '0 0 100 72', 'aria-hidden': 'true', focusable: 'false' }, kind === 'cat' ? cat() : dog());
+}
+
+/**
+ * Vollbild-Reaktion: liegt über allem (ausser Hinweisen), fängt keine Tipps ab, verschwindet
+ * nach `state.duration` von selbst. Gibt das Element zurück; es wird an document.body gehängt.
+ */
+export function showStage(kind, state) {
+  document.querySelector('.companion-stage')?.remove();
+  const stage = document.createElement('div');
+  stage.className = 'companion-stage';
+  stage.setAttribute('aria-hidden', 'true');
+  stage.style.setProperty('--d', `${state.duration}ms`);
+  stage.dataset.reaction = state.name;
+  stage.append(companionView(kind, { ...state, elapsed: 0 }, ''));
+  stage.firstChild.removeAttribute('role');
+  stage.firstChild.removeAttribute('aria-label');
+  document.body.append(stage);
+  setTimeout(() => stage.remove(), state.duration);
+  return stage;
 }
 
 /**
