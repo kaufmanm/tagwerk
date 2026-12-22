@@ -238,7 +238,6 @@ function TodayView() {
   if (ui.day > today || ui.day < addDays(today, -6)) ui.day = today;
   const day = ui.day;
   const habits = M.activeHabits(s);
-  const done = habits.filter((x) => M.isDone(s, x, day)).length;
 
   const title = day === today ? t('today') : day === addDays(today, -1) ? t('yesterday') : weekdayLong(day);
   const subtitle = day === today || day === addDays(today, -1) ? dateWithWeekday(day) : dayMonth(day);
@@ -256,12 +255,13 @@ function TodayView() {
   const lists = Object.fromEntries(shownCats.map((c) => [c.id, habits.filter((x) => M.categoryOf(s, x).id === c.id).map((x) => x.id)]));
   const sections = shownCats.map((c) => {
     const list = habits.filter((x) => M.categoryOf(s, x).id === c.id);
-    const doneHere = list.filter((x) => M.isDone(s, x, day)).length;
+    const tally = M.dayTally(s, list, day);
+    const complete = list.every((x) => M.isDone(s, x, day));
     const closed = collapsed.has(c.id);
     const listId = `list-${c.id}`;
     return h(
       'section',
-      { class: `group${closed ? ' collapsed' : ''}${doneHere === list.length ? ' complete' : ''}`, style: { '--c': c.color }, 'data-group': c.id },
+      { class: `group${closed ? ' collapsed' : ''}${complete ? ' complete' : ''}`, style: { '--c': c.color }, 'data-group': c.id },
       h(
         'h2',
         { class: 'group-title' },
@@ -277,7 +277,15 @@ function TodayView() {
           },
           h('span', { class: 'emoji', 'aria-hidden': 'true' }, c.icon),
           h('span', { class: 'group-name' }, categoryName(c)),
-          h('span', { class: 'count' }, h('span', { 'aria-hidden': 'true' }, `${doneHere}/${list.length}`), h('span', { class: 'sr-only' }, t('doneOf', { done: doneHere, total: list.length }))),
+          tally.total ? h('span', { class: 'count' }, h('span', { 'aria-hidden': 'true' }, `${tally.done}/${tally.total}`), h('span', { class: 'sr-only' }, todoText(tally))) : null,
+          tally.avoidTotal
+            ? h(
+                'span',
+                { class: `count avoid-count${tally.slipped ? ' slipped' : ''}` },
+                h('span', { 'aria-hidden': 'true' }, icon('ban'), `${tally.avoidTotal - tally.slipped}/${tally.avoidTotal}`),
+                h('span', { class: 'sr-only' }, avoidText(tally)),
+              )
+            : null,
           icon('chevronRight'),
         ),
         closed
@@ -323,7 +331,7 @@ function TodayView() {
     appNotice(),
     weekStrip(s, habits),
     installHint(),
-    habits.length ? [progressCard(done, habits.length), groupsEl] : emptyState(),
+    habits.length ? [progressCard(M.dayTally(s, habits, day)), groupsEl] : emptyState(),
     h('p', { class: 'footnote' }, syncStatus().connected ? t('syncedFooter') : t('localOnly')),
   );
 }
@@ -444,15 +452,21 @@ function appNotice() {
   );
 }
 
+const todoText = ({ done, total }) => t('doneOf', { done, total });
+const avoidText = ({ slipped, avoidTotal }) => t('avoidKeptOf', { kept: avoidTotal - slipped, total: avoidTotal });
+
+/** Kreis pro Tag: außen grün = erledigte To-dos, innen rot = nicht eingehaltene Not-to-dos. */
 function weekStrip(s, habits) {
   return h(
     'div',
     { class: 'week', role: 'group', 'aria-label': t('selectDay') },
     lastDays(ui.today, 7).map((d) => {
-      const done = habits.filter((x) => M.isDone(s, x, d)).length;
-      const pct = habits.length ? Math.round((done / habits.length) * 100) : 0;
+      const tally = M.dayTally(s, habits, d);
+      const pct = tally.total ? Math.round((tally.done / tally.total) * 100) : 0;
+      const slippedPct = tally.avoidTotal ? Math.round((tally.slipped / tally.avoidTotal) * 100) : 0;
+      const num = h('span', { class: 'num' }, dayNumber(d));
       const selected = d === ui.day;
-      const label = `${dateWithWeekday(d)}${habits.length ? `, ${t('doneOf', { done, total: habits.length })}` : ''}`;
+      const label = [dateWithWeekday(d), tally.total ? todoText(tally) : null, tally.avoidTotal ? avoidText(tally) : null].filter(Boolean).join(', ');
       return h(
         'button',
         {
@@ -467,26 +481,32 @@ function weekStrip(s, habits) {
           },
         },
         h('span', { class: 'wd', 'aria-hidden': 'true' }, weekdayShort(d)),
-        h('span', { class: 'ring', style: { '--p': pct }, 'aria-hidden': 'true' }, h('span', { class: 'num' }, dayNumber(d))),
+        h('span', { class: 'ring', style: { '--p': pct }, 'aria-hidden': 'true' }, tally.avoidTotal ? h('span', { class: 'ring-avoid', style: { '--p': slippedPct } }, num) : num),
       );
     }),
   );
 }
 
-function progressCard(done, total) {
-  const pct = Math.round((done / total) * 100);
-  const text = h('strong', {}, done === total ? t('allDone') : t('doneOf', { done, total }));
-  const bar = h(
-    'div',
-    { class: 'bar', role: 'progressbar', 'aria-label': t('progress'), 'aria-valuemin': 0, 'aria-valuemax': total, 'aria-valuenow': done },
-    h('span', { style: { '--p': pct } }),
-  );
+/** Balken und Summe zählen nur To-dos; Not-to-dos stehen als eigene Zeile darunter. */
+function progressCard(tally) {
+  const { done, total, slipped, avoidTotal } = tally;
+  if (!total && !avoidTotal) return null;
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  const text = total ? h('strong', {}, done === total ? t('allDone') : todoText(tally)) : null;
+  const avoid = avoidTotal ? h('span', { class: `avoid-line${slipped ? ' slipped' : ''}` }, icon('ban'), avoidText(tally)) : null;
+  const bar = total
+    ? h(
+        'div',
+        { class: 'bar', role: 'progressbar', 'aria-label': t('progress'), 'aria-valuemin': 0, 'aria-valuemax': total, 'aria-valuenow': done },
+        h('span', { style: { '--p': pct } }),
+      )
+    : null;
   const kind = pal.kind;
-  if (!kind) return h('section', { class: 'card progress' }, text, bar);
+  if (!kind) return h('section', { class: 'card progress' }, text, bar, avoid);
   return h(
     'section',
     { class: 'card progress with-companion' },
-    h('div', { class: 'progress-main' }, text, bar),
+    h('div', { class: 'progress-main' }, text, bar, avoid),
     companionView(kind, pal.current(), t('companionLabel', { name: t(`companion_${kind}`) })),
   );
 }

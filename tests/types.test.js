@@ -31,6 +31,22 @@ test('Not-to-do: ab dem Anlegen abgehakt, Haken entfernen = nicht eingehalten', 
   assert.equal(currentStreak(M.doneDays(s, habit(), '2026-12-05'), '2026-12-05'), 5);
 });
 
+test('Tagesstand: To-dos und Not-to-dos getrennt gezählt', () => {
+  const created = at('2026-12-02', 9);
+  let s = M.emptyState();
+  s = M.addHabit(s, { id: 'a', name: 'Zahnseide', categoryId: 'health' }, created);
+  s = M.addHabit(s, { id: 'b', name: 'Früchte', categoryId: 'nutrition', type: 'count', target: 2 }, created + 1);
+  s = M.addHabit(s, { id: 'x', name: 'Kein Fleisch', categoryId: 'nutrition', type: 'avoid' }, created + 2);
+  s = M.addHabit(s, { id: 'y', name: 'Kein Alkohol', categoryId: 'health', type: 'avoid' }, created + 3);
+  const tally = (day) => M.dayTally(s, Object.values(s.habits), day);
+  assert.deepEqual(tally('2026-12-03'), { done: 0, total: 2, slipped: 0, avoidTotal: 2 }, 'eingehaltene Not-to-dos erhöhen den Fortschritt nicht');
+  s = M.setCheck(s, 'a', '2026-12-03', true, created + 10);
+  s = M.setCheck(s, 'x', '2026-12-03', false, created + 11);
+  assert.deepEqual(tally('2026-12-03'), { done: 1, total: 2, slipped: 1, avoidTotal: 2 });
+  assert.deepEqual(tally('2026-12-01'), { done: 0, total: 2, slipped: 0, avoidTotal: 0 }, 'vor dem Anlegen nicht als verfehlt');
+  assert.deepEqual(M.dayTally(s, [], '2026-12-03'), { done: 0, total: 0, slipped: 0, avoidTotal: 0 });
+});
+
 test('Anzahl: hochzählen bis zum Ziel, darüber hinaus erlaubt', () => {
   let s = M.addHabit(M.emptyState(), { id: 'h', name: 'Früchte & Gemüse', categoryId: 'nutrition', type: 'count', target: 5 }, 1);
   assert.equal(s.habits.h.target, 5);

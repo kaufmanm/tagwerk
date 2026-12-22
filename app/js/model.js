@@ -498,6 +498,26 @@ export function isDone(s, habit, day) {
   }
 }
 
+/**
+ * Tagesstand, To-dos und Not-to-dos getrennt gezählt. To-dos sind alle Ziel-Typen außer „avoid“.
+ * `slipped` = nicht eingehaltene Not-to-dos (Haken entfernt). Tage vor dem Anlegen eines
+ * Not-to-dos zählen dafür nicht, außer es wurde dort nachträglich abgehakt.
+ */
+export function dayTally(s, habits, day) {
+  const tally = { done: 0, total: 0, slipped: 0, avoidTotal: 0 };
+  for (const habit of habits) {
+    const ok = isDone(s, habit, day);
+    if (habitType(habit) !== 'avoid') {
+      tally.total++;
+      if (ok) tally.done++;
+    } else if (ok || day >= startDay(habit)) {
+      tally.avoidTotal++;
+      if (!ok) tally.slipped++;
+    }
+  }
+  return tally;
+}
+
 /** Alle Tage bis einschließlich `today`, an denen das Ziel erreicht war (für Serien und Statistik). */
 export function doneDays(s, habit, today) {
   const set = new Set();

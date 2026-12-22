@@ -29,6 +29,7 @@ Betrieben von der **DeepDB GmbH** ([deepdb.ch](https://deepdb.ch)). Kostenlos, o
 - **Reihenfolge frei wählbar:** Gewohnheiten und Kategorien am Griff ≡ direkt auf „Heute“ verschieben (Finger, Maus oder Pfeiltasten); Gewohnheiten lassen sich auch in eine andere Kategorie ziehen, auch auf eine eingeklappte
 - **Pro aufgeklappter Kategorie ein „+“** auf „Heute“: neue Gewohnheit direkt in dieser Kategorie anlegen
 - **Abhaken und Rückgängig**: Tippen hakt ab, nochmal tippen entfernt den Haken; jede Änderung (auch Löschen) lässt sich per „Rückgängig“ zurücknehmen
+- **To-dos und Not-to-dos getrennt gezählt:** im Tageskreis zeigt der grüne Ring erledigte To-dos, der rote nicht eingehaltene Not-to-dos; der Fortschrittsbalken zählt nur To-dos
 - **Letzte 7 Tage** auf dem Startbildschirm, Monatskalender pro Gewohnheit zum Nachtragen, Serien und Gesamtzahl
 - **Notiz pro Gewohnheit** direkt unter dem Titel und im Bearbeiten-Formular (wird automatisch gespeichert und synchronisiert)
 - **Daten lokal** im Browser, **Export/Import** als JSON-Datei, optional **Sync über Dropbox**

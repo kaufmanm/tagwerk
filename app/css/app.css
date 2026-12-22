@@ -363,6 +363,10 @@ h1:focus {
   font-variant-numeric: tabular-nums;
 }
 
+.group-title .count + .avoid-count {
+  margin-left: 0;
+}
+
 .group-toggle {
   display: flex;
   flex: 1;
@@ -945,6 +949,18 @@ input#habit-unit {
   background: conic-gradient(var(--accent) calc(var(--p) * 1%), var(--track) 0);
 }
 
+/* innerer Ring: nicht eingehaltene Not-to-dos */
+.ring-avoid {
+  --p: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 3px;
+  border: 1.5px solid var(--bg);
+  border-radius: 50%;
+  background: conic-gradient(var(--danger) calc(var(--p) * 1%), var(--track) 0) padding-box;
+}
+
 .ring .num {
   display: grid;
   place-items: center;
@@ -984,6 +1000,32 @@ input#habit-unit {
   border-radius: inherit;
   background: var(--accent);
   transition: width 0.3s ease;
+}
+
+.avoid-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.avoid-line .icon,
+.avoid-count .icon {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+
+.avoid-count > span[aria-hidden] {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.avoid-line.slipped,
+.group-title .avoid-count.slipped {
+  color: var(--danger);
 }
 
 .empty {
