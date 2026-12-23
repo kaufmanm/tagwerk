@@ -668,7 +668,7 @@ function subgoalList(s, x, day) {
   if (!items.length && !edit) return null;
   const isSum = M.habitType(x) === 'sum';
   const lines = items.map((g) => {
-    if (edit?.sid === g.id) return isSum ? sumEditor(s, x, edit) : subgoalEditor(edit);
+    if (edit?.sid === g.id) return isSum ? sumEditor(s, x, edit) : subgoalEditor(s, x, edit);
     const name = entryName(x, g);
     return h(
       'div',
@@ -682,11 +682,14 @@ function subgoalList(s, x, day) {
       h('button', { type: 'button', class: 'sub-del', 'aria-label': t(isSum ? 'entryDelete' : 'subgoalDelete', { text: name }), 'data-k': `subdel-${g.id}`, onclick: () => deleteSubgoal(x, day, g) }, icon('x')),
     );
   });
-  if (edit && !edit.sid) lines.push(isSum ? sumEditor(s, x, edit) : subgoalEditor(edit));
+  if (edit && !edit.sid) lines.push(isSum ? sumEditor(s, x, edit) : subgoalEditor(s, x, edit));
   return h('div', { class: 'subs' }, lines);
 }
 
-/** Eingabezeile für „Summe“: Menge (Pflicht), Bezeichnung (optional) und zuletzt benutzte Einträge. */
+/** Menge eines neuen Eintrags, solange nichts anderes eingegeben ist. */
+const DEFAULT_AMOUNT = '1';
+
+/** Eingabezeile für „Summe“: Menge (ohne Eingabe 1), Bezeichnung (optional) und bisherige Eingaben. */
 function sumEditor(s, habit, edit) {
   const amountInput = h('input', {
     type: 'text',
@@ -694,7 +697,7 @@ function sumEditor(s, habit, edit) {
     inputmode: 'decimal',
     autocomplete: 'off',
     enterkeyhint: 'done',
-    placeholder: '0',
+    placeholder: edit.sid ? '0' : DEFAULT_AMOUNT,
     'aria-label': habit.unit ? `${t('amount')} (${habit.unit})` : t('amount'),
     value: edit.amount,
     'data-k': 'sub-amount',
@@ -711,11 +714,25 @@ function sumEditor(s, habit, edit) {
     'data-k': 'sub-input',
   });
   const box = h('div', { class: 'sub editing sum-edit' });
+  const list = suggestionList(s, habit, edit, [amountInput, textInput], (g) => {
+    edit.text = g.text;
+    textInput.value = g.text;
+    if (M.cleanAmount(edit.amount)) {
+      finishSubgoalEdit(true, false);
+      return;
+    }
+    // Menge mit 1 vorbelegen und markieren: ✓ übernimmt sie, Tippen ersetzt sie
+    edit.amount = DEFAULT_AMOUNT;
+    amountInput.value = DEFAULT_AMOUNT;
+    amountInput.focus();
+    amountInput.select();
+  });
   for (const input of [amountInput, textInput]) {
     input.addEventListener('focus', () => {
       ui.suppressRefresh = true;
     });
     input.addEventListener('keydown', (event) => {
+      if (list?.onKey(event)) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         finishSubgoalEdit(false, false);
@@ -730,6 +747,7 @@ function sumEditor(s, habit, edit) {
   });
   textInput.addEventListener('input', () => {
     edit.text = textInput.value;
+    list?.update();
   });
   // Nur speichern, wenn der Fokus die ganze Eingabezeile verlässt (nicht beim Wechsel Menge → Text).
   box.addEventListener('focusout', (event) => {
@@ -739,7 +757,6 @@ function sumEditor(s, habit, edit) {
     }, 0);
   });
   const keepFocus = (event) => event.preventDefault();
-  const recent = edit.sid ? [] : M.recentEntries(s, habit.id);
   box.append(
     h(
       'div',
@@ -750,36 +767,12 @@ function sumEditor(s, habit, edit) {
       textInput,
       h('button', { type: 'button', class: 'sub-save', 'aria-label': t('subgoalSave'), onpointerdown: keepFocus, onclick: () => finishSubgoalEdit(true, false) }, icon('check')),
     ),
-    recent.length
-      ? h(
-          'div',
-          { class: 'recent', role: 'group', 'aria-label': t('recent') },
-          recent.map((g) => {
-            const name = entryName(habit, g);
-            return h(
-              'button',
-              {
-                type: 'button',
-                class: 'recent-chip',
-                'aria-label': t('addRecent', { text: name }),
-                'data-k': 'recent',
-                onpointerdown: keepFocus,
-                onclick: () => {
-                  edit.text = g.text;
-                  edit.amount = String(g.amount);
-                  finishSubgoalEdit(true, false);
-                },
-              },
-              name,
-            );
-          }),
-        )
-      : null,
+    list?.node ?? null,
   );
   return box;
 }
 
-function subgoalEditor(edit) {
+function subgoalEditor(s, habit, edit) {
   const input = h('input', {
     type: 'text',
     class: 'sub-input',
@@ -791,13 +784,22 @@ function subgoalEditor(edit) {
     value: edit.text,
     'data-k': 'sub-input',
   });
+  const list = suggestionList(s, habit, edit, [input], (g) => {
+    edit.text = g.hadQuantity ? `${g.text} ` : g.text;
+    if (g.hadQuantity) {
+      input.value = edit.text; // Menge selbst ergänzen
+      input.focus();
+    } else finishSubgoalEdit(true, false);
+  });
   input.addEventListener('focus', () => {
     ui.suppressRefresh = true;
   });
   input.addEventListener('input', () => {
     edit.text = input.value;
+    list?.update();
   });
   input.addEventListener('keydown', (event) => {
+    if (list?.onKey(event)) return;
     if (event.key === 'Enter') {
       event.preventDefault();
       finishSubgoalEdit(true, false);
@@ -809,21 +811,88 @@ function subgoalEditor(edit) {
   input.addEventListener('blur', () => finishSubgoalEdit(true, true));
   return h(
     'div',
-    { class: 'sub editing' },
-    h('span', { class: 'sub-dot', 'aria-hidden': 'true' }),
-    input,
+    { class: 'sub editing with-suggest' },
     h(
-      'button',
-      {
-        type: 'button',
-        class: 'sub-save',
-        'aria-label': t('subgoalSave'),
-        onpointerdown: (event) => event.preventDefault(), // Fokus im Eingabefeld lassen
-        onclick: () => finishSubgoalEdit(true, false),
-      },
-      icon('check'),
+      'div',
+      { class: 'sub-fields' },
+      h('span', { class: 'sub-dot', 'aria-hidden': 'true' }),
+      input,
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'sub-save',
+          'aria-label': t('subgoalSave'),
+          onpointerdown: (event) => event.preventDefault(), // Fokus im Eingabefeld lassen
+          onclick: () => finishSubgoalEdit(true, false),
+        },
+        icon('check'),
+      ),
     ),
+    list?.node ?? null,
   );
+}
+
+/**
+ * Aufklappliste mit den bisherigen Bezeichnungen dieses Ziels (ohne Mengen), nur bei neuen Einträgen.
+ * Ein Tipp (oder Pfeiltasten und Enter) ruft `onPick` auf; Tippen filtert die Liste.
+ */
+function suggestionList(s, habit, edit, inputs, onPick) {
+  if (edit.sid) return null;
+  let items = [];
+  let active = -1;
+  const node = h('div', { class: 'suggest', id: 'sub-suggest', role: 'listbox', 'aria-label': t('previousEntries') });
+  const keepFocus = (event) => event.preventDefault();
+  node.addEventListener('mousedown', keepFocus); // auch beim Ziehen am Rollbalken
+  const pick = (g) => {
+    show([]);
+    onPick(g);
+  };
+  const mark = (index) => {
+    active = index;
+    [...node.children].forEach((el, i) => el.setAttribute('aria-selected', String(i === active)));
+    for (const input of inputs) {
+      if (active < 0) input.removeAttribute('aria-activedescendant');
+      else input.setAttribute('aria-activedescendant', `sub-suggest-${active}`);
+    }
+    node.children[active]?.scrollIntoView({ block: 'nearest' });
+  };
+  const show = (entries) => {
+    items = entries;
+    node.replaceChildren(
+      ...items.map((g, i) =>
+        h(
+          'button',
+          { type: 'button', class: 'suggest-item', id: `sub-suggest-${i}`, role: 'option', tabindex: '-1', 'aria-selected': 'false', onpointerdown: keepFocus, onclick: () => pick(g) },
+          g.text,
+        ),
+      ),
+    );
+    node.hidden = !items.length;
+    node.scrollTop = 0;
+    for (const input of inputs) input.setAttribute('aria-expanded', String(items.length > 0));
+    mark(-1);
+  };
+  const update = () => show(M.previousEntries(s, habit.id, { query: edit.text }));
+  for (const input of inputs) {
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-autocomplete', 'list');
+    input.setAttribute('aria-controls', 'sub-suggest');
+  }
+  update();
+  return {
+    node,
+    update,
+    onKey(event) {
+      if (event.isComposing || !items.length) return false;
+      if (event.key === 'ArrowDown') mark((active + 1) % items.length);
+      else if (event.key === 'ArrowUp') mark(active <= 0 ? items.length - 1 : active - 1);
+      else if (event.key === 'Enter' && active >= 0) pick(items[active]);
+      else return false;
+      event.preventDefault();
+      return true;
+    },
+  };
 }
 
 function startSubgoalEdit(habit, day, g) {
@@ -840,7 +909,22 @@ function startSubgoalEdit(habit, day, g) {
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
   }
+  revealEditor();
 }
+
+/** Eingabezeile samt Vorschlagsliste ins Bild holen – auch über die eingeblendete Tastatur. */
+function revealEditor() {
+  const box = root.querySelector('.sub.editing');
+  if (!box) return;
+  const view = window.visualViewport;
+  const top = view?.offsetTop ?? 0;
+  const bottom = top + (view?.height ?? innerHeight);
+  const rect = box.getBoundingClientRect();
+  const bar = root.querySelector('.topbar')?.offsetHeight ?? 0;
+  const by = Math.min(rect.bottom + 12 - bottom, rect.top - top - bar - 12); // Eingabefeld bleibt sichtbar
+  if (by > 0) scrollBy({ top: by });
+}
+window.visualViewport?.addEventListener('resize', revealEditor);
 
 function finishSubgoalEdit(save, fromBlur) {
   const edit = ui.subgoalEdit;
@@ -867,7 +951,7 @@ function finishSubgoalEdit(save, fromBlur) {
   }
 }
 
-/** Menge aus dem Feld, sonst die erste Zahl im Text („Kaffee 1,5 dl“). */
+/** Menge aus dem Feld, sonst die erste Zahl im Text („Kaffee 1,5 dl“), bei neuen Einträgen sonst 1. */
 function parseEntry(edit, unit) {
   let text = edit.text.trim();
   let amount = M.cleanAmount(edit.amount);
@@ -879,6 +963,7 @@ function parseEntry(edit, unit) {
       text = text.replace(rest, '').replace(/\s+/g, ' ').trim();
     }
   }
+  if (!amount && text && !edit.sid && !edit.amount.trim()) amount = Number(DEFAULT_AMOUNT);
   return { text, amount: amount || null };
 }
 

@@ -627,23 +627,47 @@ export function daySum(s, habitId, day) {
   return Math.round(total * 100) / 100;
 }
 
-/** Zuletzt verwendete Einträge (Text + Menge), neueste zuerst, ohne Doppelte – für schnelles Nachtragen. */
-export function recentEntries(s, habitId, limit = 4) {
+// Menge am Anfang oder Ende eines Textes: Zahl mit Einheit („Quark 24 g“, „3dl Wasser“, „Suppe (18 g)“).
+// Zahlen ohne Einheit bleiben stehen („Kapitel 3“, „2 Eier“).
+const UNITS = 'mg|g|gr|gramm|kg|ml|cl|dl|l|liter|m|km|min|minuten|h|std|stunden|kcal|cal|kj|%';
+const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Nur die Bezeichnung eines Eintrags, ohne Menge; leer, wenn der Text nur aus einer Menge besteht. */
+export function withoutQuantity(text, unit = '') {
+  const units = unit ? `${escapeRe(unit)}|${UNITS}` : UNITS;
+  const qty = `\\(?(?:ca\\.?\\s*)?\\d+(?:[.,]\\d+)?\\s*(?:${units})\\)?`;
+  const gap = '\\s*[,:;]\\s*|\\s+[–-]\\s+|\\s+';
+  return text
+    .replace(new RegExp(`(?:^|${gap})${qty}\\s*$`, 'i'), '')
+    .replace(new RegExp(`^${qty}(?:${gap}|$)`, 'i'), '')
+    .trim();
+}
+
+/**
+ * Bisherige Bezeichnungen eines Ziels für die Vorschlagsliste: ohne Mengen, jede nur einmal,
+ * zuletzt erfasste zuerst. `query` filtert (Treffer am Anfang zuerst).
+ * `hadQuantity`: im Text stand schon einmal eine Menge, sie fehlt also noch.
+ */
+export function previousEntries(s, habitId, { query = '', limit = 50 } = {}) {
   const all = [];
   for (const list of Object.values(s.subgoals?.[habitId] || {})) {
-    for (const g of Object.values(list)) if (!g.deleted && g.amount) all.push(g);
+    for (const g of Object.values(list)) if (!g.deleted && g.text) all.push(g);
   }
-  all.sort((a, b) => b.at - a.at);
-  const seen = new Set();
-  const out = [];
+  all.sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1));
+  const unit = s.habits[habitId]?.unit;
+  const byText = new Map();
   for (const g of all) {
-    const key = `${g.text.toLowerCase()}|${g.amount}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({ text: g.text, amount: g.amount });
-    if (out.length >= limit) break;
+    const text = withoutQuantity(g.text, unit);
+    const key = text.toLowerCase();
+    if (!text) continue;
+    if (!byText.has(key)) byText.set(key, { text, hadQuantity: false });
+    if (text !== g.text) byText.get(key).hadQuantity = true;
   }
-  return out;
+  const q = query.trim().toLowerCase();
+  const hits = [...byText].filter(([key]) => key.includes(q));
+  const starts = hits.filter(([key]) => key.startsWith(q));
+  const contains = hits.filter(([key]) => !key.startsWith(q));
+  return [...starts, ...contains].slice(0, limit).map(([, entry]) => entry);
 }
 
 export function setSubgoalDeleted(s, habitId, day, id, deleted, t = stamp()) {

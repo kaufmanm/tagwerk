@@ -23,7 +23,7 @@ Betrieben von der **DeepDB GmbH** ([deepdb.ch](https://deepdb.ch)). Kostenlos, o
   - *Not-to-do*: ist jeden Tag abgehakt, Haken entfernen = nicht eingehalten (z. B. kein rotes Fleisch)
   - *Anzahl*: pro Tag mit Tippen hochzählen bis zum Ziel (z. B. 5 Früchte & Gemüse)
   - *Teilziele*: mit „+“ Teilschritte als Zeilen festhalten, Kästchen = Gesamtziel erreicht (z. B. 100 g Protein)
-  - *Summe*: Einträge mit Menge erfassen, Tagwerk zählt sie bis zum Ziel zusammen (z. B. 30 dl Flüssigkeit: Kaffee 1 dl, Wasser 2 dl …); zuletzt benutzte Einträge mit einem Tipp wiederholen
+  - *Summe*: Einträge mit Menge erfassen, Tagwerk zählt sie bis zum Ziel zusammen (z. B. 30 dl Flüssigkeit: Kaffee 1 dl, Wasser 2 dl …); bisherige Bezeichnungen stehen in einer Liste zur Auswahl
 - **Klare Kategorien** mit Farbe und Emoji; eigene anlegen, umbenennen, löschen
 - **Kategorien ein- und ausklappen:** Tipp auf den Kategorie-Titel auf „Heute“ (wird pro Gerät gemerkt)
 - **Reihenfolge frei wählbar:** Gewohnheiten und Kategorien am Griff ≡ direkt auf „Heute“ verschieben (Finger, Maus oder Pfeiltasten); Gewohnheiten lassen sich auch in eine andere Kategorie ziehen, auch auf eine eingeklappte

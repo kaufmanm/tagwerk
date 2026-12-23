@@ -844,14 +844,16 @@ input[type='text'].sub-input {
   font-variant-numeric: tabular-nums;
 }
 
-.sum-edit {
+.sum-edit,
+.with-suggest {
   flex-direction: column;
   align-items: stretch;
   gap: 6px;
   padding-bottom: 4px;
 }
 
-.sum-fields {
+.sum-fields,
+.sub-fields {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -871,26 +873,45 @@ input[type='text'].sub-amount-input {
   font-size: 0.9375rem;
 }
 
-.recent {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding-left: 14px;
+/* Bisherige Eingaben als Aufklappliste unter dem Eingabefeld */
+.suggest {
+  max-height: 202px; /* angeschnittene Zeile zeigt: hier geht es weiter */
+  margin-left: 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
 }
 
-.recent-chip {
-  min-height: 34px;
-  padding: 4px 12px;
-  border: 1.5px solid var(--border);
-  border-radius: 999px;
-  background: var(--card);
+.suggest-item {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
 }
 
-.recent-chip:active {
+.suggest-item + .suggest-item {
+  border-top: 1px solid var(--border);
+}
+
+.suggest-item:active,
+.suggest-item[aria-selected='true'] {
   background: var(--chip);
+}
+
+@media (hover: hover) {
+  .suggest-item:hover {
+    background: var(--chip);
+  }
 }
 
 .unit-field {

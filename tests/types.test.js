@@ -182,7 +182,7 @@ test('Summe: Mengen addieren, Einheit, Ziel, Bearbeiten, letzte Einträge, Sync'
   assert.equal(M.daySum(s, 'h', day), 30);
   assert.equal(M.isDone(s, s.habits.h, day), true);
   assert.deepEqual([...M.doneDays(s, s.habits.h, day)], [day]);
-  assert.deepEqual(M.recentEntries(s, 'h').map((g) => `${g.text}:${g.amount}`), ['Tee:0.2', ':2.6', 'Wasser:26.2', 'Kaffee:1'], 'nach Zeitpunkt des Eintrags');
+  assert.deepEqual(M.previousEntries(s, 'h').map((g) => g.text), ['Tee', 'Wasser', 'Kaffee'], 'nach Zeitpunkt des Eintrags');
   // Typwechsel entfernt Einheit, zurück auf Summe behält Ziel
   const asTodo = M.updateHabit(s, 'h', { type: 'todo' }, 20);
   assert.equal(asTodo.habits.h.unit, undefined);
@@ -242,4 +242,30 @@ test('Wochenziel: x-mal pro Woche, Wochenbeginn, Tagesstatus, Wochenserie', asyn
   // Typwechsel: Ziel bleibt in Grenzen
   assert.equal(M.updateHabit(s, 'h', { type: 'count' }, 9).habits.h.target, 2);
   assert.equal(M.sanitize({ ...JSON.parse(JSON.stringify(s)), habits: { h: { ...h(), target: 99 } } }).habits.h.target, 7);
+});
+
+test('Vorschlagsliste: bisherige Bezeichnungen pro Ziel, ohne Mengen und Doppelte, filterbar', () => {
+  let s = M.addHabit(M.emptyState(), { id: 'p', name: 'Protein', categoryId: 'health', type: 'subgoals' }, 1);
+  s = M.addHabit(s, { id: 'f', name: 'Flüssigkeit', categoryId: 'health', type: 'sum', target: 30, unit: 'Tassen' }, 2);
+  s = M.addSubgoal(s, 'p', '2026-12-13', { id: 'a', text: 'Frühstück 25 g' }, 10);
+  s = M.addSubgoal(s, 'p', '2026-12-14', { id: 'b', text: 'Quark' }, 11);
+  s = M.addSubgoal(s, 'p', '2026-12-15', { id: 'c', text: 'frühstück 30g' }, 12);
+  s = M.addSubgoal(s, 'p', '2026-12-15', { id: 'd', text: 'Vertippt' }, 13);
+  s = M.addSubgoal(s, 'p', '2026-12-15', { id: 'e', text: 'Zweites Frühstück' }, 14);
+  s = M.addSubgoal(s, 'p', '2026-12-15', { id: 'x', text: '20 g' }, 15);
+  s = M.setSubgoalDeleted(s, 'p', '2026-12-15', 'd', true, 16);
+  const texts = (options) => M.previousEntries(s, 'p', options).map((g) => g.text);
+  assert.deepEqual(texts(), ['Zweites Frühstück', 'frühstück', 'Quark'], 'neueste zuerst, Gelöschtes und reine Mengen fehlen');
+  assert.deepEqual(M.previousEntries(s, 'p').map((g) => g.hadQuantity), [false, true, false]);
+  assert.deepEqual(texts({ query: ' FRÜH' }), ['frühstück', 'Zweites Frühstück'], 'Treffer am Anfang zuerst');
+  assert.deepEqual(texts({ query: 'xyz' }), []);
+  assert.deepEqual(texts({ limit: 1 }), ['Zweites Frühstück']);
+  assert.deepEqual(M.previousEntries(s, 'f'), [], 'jedes Ziel hat seine eigene Liste');
+  s = M.addSubgoal(s, 'f', '2026-12-14', { id: 'g', text: 'Kaffee', amount: 1 }, 20);
+  s = M.addSubgoal(s, 'f', '2026-12-14', { id: 'h', text: 'Kaffee', amount: 2 }, 21);
+  s = M.addSubgoal(s, 'f', '2026-12-15', { id: 'i', amount: 3 }, 22);
+  assert.deepEqual(M.previousEntries(s, 'f').map((g) => g.text), ['Kaffee']);
+  const strip = { 'Wasser 3dl': 'Wasser', '3 dl Wasser': 'Wasser', 'Suppe (18,5 g)': 'Suppe', 'Quark, 24 g': 'Quark', 'Kapitel 3': 'Kapitel 3', '2 Eier': '2 Eier', 'Vitamin B12': 'Vitamin B12', '5 Minutensuppe': '5 Minutensuppe', 'Omega-3 g': 'Omega-3 g' };
+  for (const [from, to] of Object.entries(strip)) assert.equal(M.withoutQuantity(from), to);
+  assert.equal(M.withoutQuantity('Tee 2 Tassen', 'Tassen'), 'Tee', 'eigene Einheit des Ziels');
 });
