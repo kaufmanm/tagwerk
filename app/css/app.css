@@ -2236,7 +2236,7 @@ input.target-input:focus {
   font-size: 0.9375rem;
 }
 
-/* Vollbild-Reaktion nach dem Abhaken (über allem ausser Hinweisen, fängt keine Tipps ab) */
+/* Vollbild-Reaktion nach dem Abhaken (über allem ausser Hinweisen, ohne Abdunkeln, fängt keine Tipps ab) */
 .companion-stage {
   position: fixed;
   inset: 0;
@@ -2244,7 +2244,7 @@ input.target-input:focus {
   display: grid;
   place-items: center;
   padding: env(safe-area-inset-top) 4vw env(safe-area-inset-bottom);
-  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  /* kein Abdunkeln: man sieht und hakt weiter ab, Tipps gehen durch */
   pointer-events: none;
   animation: stage-fade var(--d, 1.5s) ease both;
 }
@@ -2254,6 +2254,8 @@ input.target-input:focus {
   height: auto;
   aspect-ratio: 100 / 72;
   margin: 0;
+  /* leichter Schatten hebt das Tier vom Inhalt ab, ohne ihn zu verdecken */
+  filter: drop-shadow(0 6px 16px rgb(0 0 0 / 0.18));
 }
 
 @keyframes stage-fade {
