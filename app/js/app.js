@@ -7,7 +7,7 @@ import { dateWithWeekday, dayMonth, dayNumber, monthTitle, timeOrDate, weekdayHe
 import { categoryName, colorName, firstWeekday, lang, locale, t, tn } from './i18n.js';
 import * as M from './model.js';
 import { privacySections } from './privacy.js';
-import { bestStreak, bestWeekStreak, currentStreak, currentWeekStreak } from './stats.js';
+import { bestStreak, bestWeekStreak, currentStreak, currentWeekStreak, showsFlame } from './stats.js';
 import { commit, getState, hadStoredData, hasNewerData, loadState, onPersistError, subscribe } from './store.js';
 import { hasPendingSync, onSyncStatus, POLL_INTERVAL, pollSync, scheduleSync, syncNow, syncStatus } from './sync.js';
 import { button, confirmDialog, dragBetween, h, icon, iconButton, sortable, toast, vibrate } from './ui.js';
@@ -510,7 +510,7 @@ function progressCard(tally) {
 
 function streakText(streak, unit = 'days') {
   return streak > 0
-    ? h('span', {}, h('span', { 'aria-hidden': 'true' }, '🔥 '), h('span', { class: 'sr-only' }, `${t('currentStreak')}: `), tn(unit, streak))
+    ? h('span', {}, showsFlame(streak, unit) ? h('span', { 'aria-hidden': 'true' }, '🔥 ') : null, h('span', { class: 'sr-only' }, `${t('currentStreak')}: `), tn(unit, streak))
     : null;
 }
 

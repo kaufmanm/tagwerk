@@ -51,3 +51,8 @@ export function bestWeekStreak(weeks) {
   }
   return best;
 }
+
+/** Das Feuer erscheint erst ab einer Woche Serie: 7 Tage bzw. 1 erreichte Woche. */
+export function showsFlame(streak, unit = 'days') {
+  return streak >= (unit === 'weeks' ? 1 : 7);
+}

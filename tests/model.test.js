@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as M from '../app/js/model.js';
 import { addDays, lastDays, monthGrid } from '../app/js/dates.js';
-import { bestStreak, currentStreak } from '../app/js/stats.js';
+import { bestStreak, currentStreak, showsFlame } from '../app/js/stats.js';
 
 const C = M.canonical;
 const same = (a, b) => assert.equal(C(a), C(b));
@@ -210,4 +210,12 @@ test('Reihenfolge: Kategorien und Gewohnheiten verschieben, sync-sicher', () => 
   const B = M.updateHabit(base, 'a', { name: 'A neu' }, 21);
   const AB = M.merge(A, B);
   assert.deepEqual(M.activeHabits(AB).map((h) => h.name), ['b', 'A neu']);
+});
+
+test('Feuer erst ab einer Woche Serie', () => {
+  assert.equal(showsFlame(0), false);
+  assert.equal(showsFlame(6), false);
+  assert.equal(showsFlame(7), true);
+  assert.equal(showsFlame(0, 'weeks'), false);
+  assert.equal(showsFlame(1, 'weeks'), true);
 });
