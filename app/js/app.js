@@ -598,12 +598,12 @@ function habitRow(s, x, day, withGrip = false) {
           icon('plus'),
         )
       : null,
-    withGrip ? gripButton(x.name, `griph-${x.id}`, 'row-grip habit-grip') : null,
     h(
       'button',
-      { type: 'button', class: 'row-more', 'aria-label': t('openHabit', { name: x.name }), 'data-k': `det-${x.id}`, onclick: () => go(`/habit/${x.id}`) },
-      icon('chevronRight'),
+      { type: 'button', class: 'row-more', 'aria-label': t('editHabitNamed', { name: x.name }), title: t('editHabitNamed', { name: x.name }), 'data-k': `edit-${x.id}`, onclick: () => go(`/habit/${x.id}/edit`) },
+      icon('pencil'),
     ),
+    withGrip ? gripButton(x.name, `griph-${x.id}`, 'row-grip habit-grip') : null,
   );
 }
 
@@ -1070,7 +1070,7 @@ function HabitDetailView([id]) {
     { class: 'view' },
     topbar({
       left: backButton('/'),
-      right: iconButton('pencil', t('edit'), () => go(`/habit/${id}/edit`), { k: 'edit' }),
+      right: iconButton('pencil', t('edit'), () => go(`/habit/${id}/edit?from=details`), { k: 'edit' }),
     }),
     h(
       'div',
@@ -1167,7 +1167,8 @@ function HabitFormView([id], query) {
   const s = getState();
   const editing = id ? s.habits[id] : null;
   if (id && (!editing || editing.deleted)) return notFoundView(t('notFound'), '/');
-  const cancelTo = editing ? `/habit/${id}` : '/';
+  const fromDetails = query.get('from') === 'details';
+  const cancelTo = editing && fromDetails ? `/habit/${id}` : '/';
 
   const wanted = query.get('cat');
   let selected = editing
@@ -1326,6 +1327,26 @@ function HabitFormView([id], query) {
     h('button', { type: 'button', class: 'chip-add', 'data-k': 'new-category', onclick: newCategory }, icon('plus'), t('newCategory')),
   );
 
+  // Ersetzt das Formular im Verlauf: „Zurück“ und Löschen führen von den Details direkt zu „Heute“.
+  let dirty = Boolean(draft);
+  async function openDetails() {
+    if (dirty) {
+      const ok = await confirmDialog({
+        title: t('discardTitle'),
+        text: t('discardText'),
+        actions: [
+          { label: t('keepEditing'), value: false },
+          { label: t('discard'), value: true, kind: 'danger' },
+        ],
+      });
+      if (!ok) return;
+    }
+    replace(`/habit/${id}`);
+  }
+  const markDirty = () => {
+    dirty = true;
+  };
+
   if (!editing && !draft) setTimeout(() => nameInput.focus(), 60);
 
   return h(
@@ -1336,9 +1357,11 @@ function HabitFormView([id], query) {
       title: editing ? t('editHabit') : t('newHabit'),
       right: saveTop,
     }),
+    editing && !fromDetails ? h('div', { class: 'card list' }, linkRow('calendar', t('habitDetails'), openDetails, 'details')) : null,
     h(
       'form',
-      { id: 'habit-form', class: 'form', onsubmit: save },
+      // Klick deckt auch die Plus-/Minus-Knöpfe beim Ziel ab, die kein input-Ereignis auslösen.
+      { id: 'habit-form', class: 'form', onsubmit: save, oninput: markDirty, onclick: (event) => event.target.closest('.stepper button') && markDirty() },
       h('label', { class: 'field-label', for: 'habit-name' }, t('name')),
       nameInput,
       h('label', { class: 'field-label', for: 'habit-form-note' }, t('note')),
