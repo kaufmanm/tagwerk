@@ -1189,7 +1189,6 @@ function HabitDetailView([id]) {
       stat(t('total'), String(days.size)),
     ),
     group(t('history'), calendar, t(type === 'count' ? 'historyHintCount' : type === 'sum' ? 'historyHintSum' : 'historyHint')),
-    h('div', { class: 'danger-zone' }, button(t('deleteHabit'), () => deleteHabit(habit), 'danger', 'trash', { k: 'delete' })),
   );
 }
 
@@ -1239,10 +1238,12 @@ function noteField(habit) {
   return field;
 }
 
-function deleteHabit(habit) {
+/** steps: so viele Seiten zurück bis „Heute“ (2, wenn das Formular über die Details geöffnet wurde). */
+function deleteHabit(habit, steps) {
   ui.suppressRefresh = true;
   commit((s) => M.setHabitDeleted(s, habit.id, true));
-  back('/');
+  if (depth() >= steps) history.go(-steps);
+  else replace('/');
   toast(t('habitDeleted', { name: habit.name }), () => commit((s) => M.setHabitDeleted(s, habit.id, false)));
 }
 
@@ -1457,6 +1458,7 @@ function HabitFormView([id], query) {
       h('fieldset', {}, h('legend', { class: 'field-label' }, t('category')), picker),
       h('div', { class: 'form-actions' }, saveBottom),
     ),
+    editing ? h('div', { class: 'danger-zone' }, button(t('deleteHabit'), () => deleteHabit(editing, fromDetails ? 2 : 1), 'danger', 'trash', { k: 'delete' })) : null,
   );
 }
 
