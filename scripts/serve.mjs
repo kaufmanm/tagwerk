@@ -31,4 +31,4 @@ createServer(async (req, res) => {
     res.writeHead(err.code === 'EACCES' ? 403 : 404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Nicht gefunden');
   }
-}).listen(PORT, () => console.log(`Tagwerk läuft auf http://localhost:${PORT}`));
+}).listen(PORT, () => console.log(`Lebenswerk läuft auf http://localhost:${PORT}`));

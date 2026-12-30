@@ -1,4 +1,4 @@
-// Datenmodell von Tagwerk. Reine Funktionen ohne Browser-Abhängigkeiten (in Node testbar).
+// Datenmodell von Lebenswerk. Reine Funktionen ohne Browser-Abhängigkeiten (in Node testbar).
 //
 // Sync-Prinzip: Jeder Eintrag trägt einen Zeitstempel `t` (ms). Beim Zusammenführen zweier
 // Stände gewinnt pro Eintrag der neuere ("last writer wins"). Gelöschte Einträge bleiben als
@@ -17,7 +17,7 @@
 //   todo     – leeres Kästchen, abhaken = erledigt
 //   avoid    – ab dem Anlegen täglich abgehakt; Haken entfernen = nicht eingehalten
 //   count    – pro Tag hochzählen bis habit.target
-//   subgoals – Teilziele als Textzeilen festhalten, Haken = Gesamtziel erreicht
+//   subgoals – (nur noch bestehende) Teilziele als Textzeilen festhalten, Haken = Gesamtziel erreicht
 
 export const FORMAT = 'tagwerk';
 export const FORMAT_VERSION = 6;
@@ -28,6 +28,8 @@ export const MAX_CATEGORY_NAME = 40;
 export const MAX_SUBGOAL_TEXT = 120;
 export const MAX_NOTE = 4000;
 export const HABIT_TYPES = ['todo', 'weekly', 'avoid', 'count', 'subgoals', 'sum'];
+/** Wählbar beim Anlegen. „subgoals“ (Teilziele ohne Summe) gibt es nur noch für bestehende Gewohnheiten. */
+export const SELECTABLE_TYPES = HABIT_TYPES.filter((type) => type !== 'subgoals');
 export const MAX_PER_WEEK = 7;
 export const MAX_TARGET = 999;
 export const MAX_AMOUNT = 99999;
@@ -195,7 +197,7 @@ export function ensureDefaults(s) {
 
 /**
  * Prüft importierte oder geladene Daten und verwirft ungültige Einträge.
- * Wirft einen Fehler, wenn es kein Tagwerk-Datensatz ist.
+ * Wirft einen Fehler, wenn es kein Lebenswerk-Datensatz ist.
  */
 export function sanitize(raw) {
   if (!raw || typeof raw !== 'object' || raw.app !== FORMAT) throw new Error('not-tagwerk');

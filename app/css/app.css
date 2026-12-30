@@ -2206,13 +2206,50 @@ input.target-input:focus {
   justify-content: center;
   gap: 14px;
   min-height: 80vh;
+  padding-top: 24px;
   text-align: center;
 }
 
 .welcome h1 {
   margin: 0;
   max-width: 22ch;
-  font-size: 1.5rem;
+  font-size: 1.875rem;
+}
+
+.welcome h2 {
+  margin: 8px 0 0;
+  max-width: 24ch;
+  font-size: 1.1875rem;
+}
+
+.welcome-usps {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  max-width: 400px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.welcome-usps li {
+  display: flex;
+  gap: 12px;
+}
+
+.welcome-usps li > span:last-child {
+  display: grid;
+  gap: 2px;
+}
+
+.welcome-usps .muted {
+  font-size: 0.9375rem;
+}
+
+.welcome-usp-icon {
+  font-size: 1.375rem;
+  line-height: 1.2;
 }
 
 .welcome p {

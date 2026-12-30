@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Tagwerk – Habit Tracker",
-  "short_name": "Tagwerk",
-  "description": "Einfacher Gewohnheits-Tracker: unbegrenzt viele Gewohnheiten, klare Kategorien, Daten bleiben auf deinem Gerät.",
+  "name": "Lebenswerk – Habit Tracker",
+  "short_name": "Lebenswerk",
+  "description": "Deutsche Gewohnheits-App mit Hund oder Katze, die sich mitfreuen, und einer gesunden Vorlage zum Loslegen. Kostenlos, ohne Konto, Daten bleiben auf deinem Gerät.",
   "lang": "de",
   "start_url": "./",
   "scope": "./",

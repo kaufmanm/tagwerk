@@ -1,7 +1,7 @@
 // Baut eine strikt getrennte Testvorschau (Begleiter, Erststart, Beispiele) aus dem aktuellen Code.
 // Start: node scripts/build-test-preview.mjs [Zielordner]   (Standard: dist/test)
 // Der Ordner wird z. B. als /tagwerk/test/ veröffentlicht. Er ist eigenständig (relative URLs) und
-// – eigene Speicherschlüssel „tagwerk-test:…“: liest und schreibt nie die normalen Tagwerk-Daten,
+// – eigene Speicherschlüssel „tagwerk-test:…“: liest und schreibt nie die normalen Lebenswerk-Daten,
 // – registriert keinen Service Worker, hat kein Manifest (nicht installierbar),
 // – hat keinen Dropbox-Sync (kein App-Key, keine Verbindung zu Dropbox erlaubt).
 
@@ -83,11 +83,11 @@ document.getElementById('test-reset')?.addEventListener('click', () => {
   html = html.replace(/\n\s*<link rel="apple-touch-icon"[^>]*>/, '');
   html = html.replace(/\n\s*<link rel="icon" href="icons\/icon-192.png"[^>]*>/, '');
   html = html.replace(/\n\s*<meta name="(mobile-web-app-capable|apple-mobile-web-app-[^"]*)"[^>]*>/g, '');
-  html = must(html, '<title>Tagwerk</title>', '<title>Tagwerk – Testvorschau</title>\n  <meta name="robots" content="noindex">', 'index.html');
+  html = must(html, '<title>Lebenswerk</title>', '<title>Lebenswerk – Testvorschau</title>\n  <meta name="robots" content="noindex">', 'index.html');
   html = must(
     html,
     '<body>\n',
-    '<body>\n  <div class="test-banner" role="note">Testvorschau – eigene Testdaten, keine echten Tagwerk-Daten, kein Sync. <button type="button" id="test-reset">Neu beginnen</button></div>\n',
+    '<body>\n  <div class="test-banner" role="note">Testvorschau – eigene Testdaten, keine echten Lebenswerk-Daten, kein Sync. <button type="button" id="test-reset">Neu beginnen</button></div>\n',
     'index.html',
   );
   html = must(html, '<script type="module" src="js/app.js"></script>', '<script type="module" src="js/app.js"></script>\n  <script type="module" src="js/test-preview.js"></script>', 'index.html');

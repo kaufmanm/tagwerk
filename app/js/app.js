@@ -2,14 +2,14 @@ import { companionSvg, companionView, createCompanion, isCompanion, showStage } 
 import { APP_VERSION, BUILD } from './config.js';
 import { addDays, fromKey, lastDays, monthGrid, todayKey } from './dates.js';
 import * as dbx from './dropbox.js';
-import { dropUntouchedExamples, seedExamples } from './examples.js';
+import { dropUntouchedExamples, SEED_T, seedExamples } from './examples.js';
 import { dateWithWeekday, dayMonth, dayNumber, monthTitle, timeOrDate, weekdayHeaders, weekdayLong, weekdayShort } from './format.js';
 import { categoryName, colorName, firstWeekday, lang, locale, t, tn } from './i18n.js';
 import * as M from './model.js';
 import { privacySections } from './privacy.js';
 import { bestStreak, bestWeekStreak, currentStreak, currentWeekStreak, showsFlame } from './stats.js';
 import { commit, getState, hadStoredData, hasNewerData, loadState, onPersistError, subscribe } from './store.js';
-import { hasPendingSync, onSyncStatus, POLL_INTERVAL, pollSync, scheduleSync, syncNow, syncStatus } from './sync.js';
+import { hasPendingSync, onSyncStatus, POLL_INTERVAL, pollSync, scheduleSync, setSyncPrepare, syncNow, syncStatus } from './sync.js';
 import { button, confirmDialog, dragBetween, h, icon, iconButton, sortable, toast, vibrate } from './ui.js';
 
 const root = document.getElementById('app');
@@ -70,7 +70,7 @@ function setCompanion(kind) {
   pal.setKind(value);
 }
 
-/** Nach bewusstem Abhaken oder erreichtem Zähl-/Summenziel: kurze Reaktion über den ganzen Bildschirm, jedes Mal (ersetzt eine laufende). */
+/** Nach bewusstem Abhaken, erreichtem Zählziel oder jedem Eintrag einer Summe: kurze Reaktion über den ganzen Bildschirm, jedes Mal (ersetzt eine laufende). */
 function cheer() {
   const started = pal.react({ interrupt: true });
   if (started) showStage(started.kind, started);
@@ -1004,7 +1004,7 @@ function finishSumEntry(habit, edit, save, fromBlur) {
     const total = M.daySum(getState(), habit.id, edit.day);
     const reached = total >= target && before < target;
     ui.popId = reached ? `${habit.id}|${edit.day}` : null;
-    if (reached) cheer();
+    if (amount) cheer(); // jeder Eintrag zählt, nicht erst das erreichte Ziel
     vibrate(reached ? 15 : 8);
     toast(t('entryAdded', { name: habit.name, total: fmtAmount(total), target: fmtAmount(target, habit.unit) }), () =>
       commit((s) => M.setSubgoalDeleted(s, habit.id, edit.day, id, true)),
@@ -1372,7 +1372,7 @@ function HabitFormView([id], query) {
   const typePicker = h(
     'div',
     { class: 'type-options' },
-    M.HABIT_TYPES.map((value) =>
+    M.HABIT_TYPES.filter((value) => M.SELECTABLE_TYPES.includes(value) || (editing && value === M.habitType(editing))).map((value) =>
       h(
         'label',
         { class: 'type-opt' },
@@ -1705,7 +1705,20 @@ function WelcomeView() {
   return h(
     'div',
     { class: 'view welcome' },
-    h('h1', { tabindex: -1 }, t('welcomeQuestion')),
+    h('h1', { tabindex: -1 }, t('appName')),
+    h(
+      'ul',
+      { class: 'welcome-usps' },
+      [['german', '💬'], ['pet', '🐾'], ['template', '🌱']].map(([key, emoji]) =>
+        h(
+          'li',
+          {},
+          h('span', { class: 'welcome-usp-icon', 'aria-hidden': 'true' }, emoji),
+          h('span', {}, h('strong', {}, t(`usp_${key}`)), h('span', { class: 'muted' }, t(`usp_${key}_text`))),
+        ),
+      ),
+    ),
+    h('h2', {}, t('welcomeQuestion')),
     h('p', { class: 'muted' }, t('welcomeText')),
     h('div', { class: 'welcome-picks' }, pick('dog'), pick('cat')),
     h('button', { type: 'button', class: 'text-btn welcome-skip', 'data-k': 'welcome-skip', onclick: () => choose('none') }, t('welcomeSkip')),
@@ -1746,18 +1759,14 @@ function companionPicker() {
 /** Neues Profil: Beispiele anlegen und einmal nach dem Begleiter fragen. */
 function startFresh() {
   if (hadStoredData() || hasNewerData() || dbx.isConnected() || prefs.get('examplesSeeded')) return;
-  const t0 = M.stamp();
-  commit((s) => seedExamples(s, (key) => t(key), t0));
-  prefs.set('examplesSeeded', t0);
+  commit((s) => seedExamples(s, (key) => t(key), M.stamp()));
+  prefs.set('examplesSeeded', SEED_T);
   if (!prefs.get('welcomeDone') && prefs.get('companion') === undefined) prefs.set('welcomePending', true);
 }
 
-/** Kommen fremde Daten dazu, verschwinden unberührte Beispiele wieder. */
-function dropExamplesIfForeign() {
-  const seedT = prefs.get('examplesSeeded');
-  if (!seedT) return;
-  const next = dropUntouchedExamples(getState(), seedT, M.stamp());
-  if (next !== getState()) commit(() => next);
+/** Kommen fremde Daten dazu (Import, Dropbox), weichen unberührte Beispiele. */
+function withoutExamples(local, foreign) {
+  return dropUntouchedExamples(local, foreign, prefs.get('examplesSeeded'), ui.today);
 }
 
 // ---------- Einstellungen ----------
@@ -1874,7 +1883,6 @@ async function afterConnect() {
   }
   refresh();
   await syncNow();
-  dropExamplesIfForeign();
   refresh();
 }
 
@@ -1918,7 +1926,7 @@ function DropboxCodeView() {
 
 async function exportData() {
   const text = JSON.stringify({ ...getState(), exportedAt: new Date().toISOString() }, null, 1);
-  const name = `tagwerk-backup-${todayKey()}.json`;
+  const name = `lebenswerk-backup-${todayKey()}.json`;
   const file = new File([text], name, { type: 'application/json' });
   if (isTouch() && navigator.canShare?.({ files: [file] })) {
     try {
@@ -1968,8 +1976,7 @@ async function importText(text) {
     ],
   });
   if (!choice) return;
-  commit((s) => (choice === 'merge' ? M.merge(s, data) : M.importReplace(data)));
-  if (choice === 'merge') dropExamplesIfForeign();
+  commit((s) => (choice === 'merge' ? M.merge(withoutExamples(s, data), data) : M.importReplace(data)));
   toast(t('importDone'));
 }
 
@@ -2024,6 +2031,7 @@ function start() {
   document.documentElement.lang = lang;
   loadState();
   startFresh();
+  setSyncPrepare(withoutExamples);
   ui.welcome = !!prefs.get('welcomePending') && !prefs.get('welcomeDone') && prefs.get('companion') === undefined;
   onPersistError(() => toast(t('storageFull')));
   subscribe((source) => {

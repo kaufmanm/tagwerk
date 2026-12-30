@@ -7,9 +7,10 @@ import { canonical, merge, sanitize } from './model.js';
  *
  * download(): Promise<null | { text, rev }>
  * upload(text, rev | null): Promise<rev>; wirft bei Konflikt einen Fehler mit `conflict: true`.
+ * prepare(local, remoteState): lokaler Stand vor dem Zusammenführen (z. B. ohne unberührte Beispiele).
  * Ergebnis: { uploaded, rev } – rev = Revision der Datei nach dem Durchlauf.
  */
-export async function syncOnce({ download, upload, getState, setState, maxAttempts = 4 }) {
+export async function syncOnce({ download, upload, getState, setState, prepare = (s) => s, maxAttempts = 4 }) {
   for (let attempt = 1; ; attempt++) {
     const remote = await download();
     let remoteState = null;
@@ -25,7 +26,7 @@ export async function syncOnce({ download, upload, getState, setState, maxAttemp
 
     // Kein await zwischen Lesen und Schreiben: lokale Änderungen gehen nicht verloren.
     const local = getState();
-    const merged = remoteState ? merge(local, remoteState) : local;
+    const merged = remoteState ? merge(prepare(local, remoteState), remoteState) : local;
     if (canonical(merged) !== canonical(local)) setState(merged);
 
     if (remoteState && canonical(merged) === canonical(remoteState)) return { uploaded: false, rev: remote.rev };

@@ -1,4 +1,10 @@
-# Tagwerk – Habit Tracker (Web-App)
+# Lebenswerk – Habit Tracker (Web-App)
+
+**Das macht Lebenswerk besonders**
+
+- **Deutsche App:** ganz auf Deutsch, auf Wunsch auch auf Englisch
+- **Mit Haustier:** Hund oder Katze freut sich mit, wenn du etwas schaffst
+- **Gesunde Vorlage:** startet mit fertigen Gewohnheiten für Achtsamkeit, Fitness, Ernährung, Gesundheit und Supplements, alles frei anpassbar
 
 Einfacher Gewohnheits-Tracker als Web-App: läuft in jedem aktuellen Browser, lässt sich auf iPhone und Android wie eine App auf den Home-Bildschirm legen und funktioniert offline.
 
@@ -8,7 +14,7 @@ Einfacher Gewohnheits-Tracker als Web-App: läuft in jedem aktuellen Browser, l�
 
 Die App läuft dort fertig eingerichtet. Kein Konto, keine Installation, kostenlos.
 
-- **Dropbox-Sync ist bereits eingerichtet:** In der App unter Einstellungen → „Mit Dropbox verbinden“ mit der eigenen Dropbox anmelden. Danach gleicht Tagwerk Handy, Tablet und Computer automatisch ab. Die Daten liegen in deiner Dropbox im App-Ordner (`Apps/…/tagwerk.json`); Tagwerk sieht nur diesen Ordner, und niemand sonst erhält deine Daten.
+- **Dropbox-Sync ist bereits eingerichtet:** In der App unter Einstellungen → „Mit Dropbox verbinden“ mit der eigenen Dropbox anmelden. Danach gleicht Lebenswerk Handy, Tablet und Computer automatisch ab. Die Daten liegen in deiner Dropbox im App-Ordner (`Apps/…/tagwerk.json`); Lebenswerk sieht nur diesen Ordner, und niemand sonst erhält deine Daten.
 - **Als App aufs Handy:** iPhone: in Safari „Teilen“ → „Zum Home-Bildschirm“. Android: Chrome-Menü ⋮ → „App installieren“. Details unter [Auf dem Handy installieren](#auf-dem-handy-installieren).
 - **Ohne Dropbox** bleiben die Daten nur auf dem Gerät. Sichern und umziehen geht über Einstellungen → „Daten exportieren“.
 
@@ -17,13 +23,12 @@ Betrieben von der **DeepDB GmbH** ([deepdb.ch](https://deepdb.ch)). Kostenlos, o
 ## Funktionen
 
 - **Kein Limit** bei der Anzahl der Gewohnheiten
-- **Sechs Ziel-Typen** pro Gewohnheit:
+- **Fünf Ziel-Typen** pro Gewohnheit:
   - *To-do*: leeres Kästchen zum Abhaken (z. B. Zahnseide)
   - *Wochenziel*: x-mal pro Woche, an beliebigen Tagen abhaken (z. B. 3× Sport); die Serie zählt in Wochen
   - *Not-to-do*: ist jeden Tag abgehakt, Haken entfernen = nicht eingehalten (z. B. kein rotes Fleisch)
   - *Anzahl*: pro Tag mit Tippen hochzählen bis zum Ziel (z. B. 5 Früchte & Gemüse)
-  - *Teilziele*: mit „+“ Teilschritte als Zeilen festhalten, Kästchen = Gesamtziel erreicht (z. B. 100 g Protein)
-  - *Summe*: Einträge mit Menge erfassen, Tagwerk zählt sie bis zum Ziel zusammen (z. B. 30 dl Flüssigkeit: Kaffee 1 dl, Wasser 2 dl …); bisherige Bezeichnungen stehen in einer Liste zur Auswahl
+  - *Summe*: Einträge mit Menge erfassen, Lebenswerk zählt sie bis zum Ziel zusammen (z. B. 30 dl Flüssigkeit: Kaffee 1 dl, Wasser 2 dl …); bisherige Bezeichnungen stehen in einer Liste zur Auswahl; der Begleiter freut sich bei jedem Eintrag
 - **Klare Kategorien** mit Farbe und Emoji; eigene anlegen, umbenennen, löschen
 - **Kategorien ein- und ausklappen:** Tipp auf den Kategorie-Titel auf „Heute“ (wird pro Gerät gemerkt)
 - **Reihenfolge frei wählbar:** Gewohnheiten und Kategorien am Griff ≡ direkt auf „Heute“ verschieben (Finger, Maus oder Pfeiltasten); Gewohnheiten lassen sich auch in eine andere Kategorie ziehen, auch auf eine eingeklappte
@@ -57,7 +62,7 @@ npm test
 - **Android (Chrome):** Seite öffnen → in der App „Installieren“ tippen oder Menü ⋮ → „App installieren“.
 - **Computer (Chrome/Edge):** Symbol „App installieren“ rechts in der Adressleiste.
 
-> **Wichtig auf dem iPhone:** Safari löscht Daten von Websites, die längere Zeit nicht geöffnet wurden. Vom Home-Bildschirm gestartete Apps sind davon ausgenommen. Installiere Tagwerk deshalb und nutze zusätzlich Export oder Dropbox-Sync als Sicherung.
+> **Wichtig auf dem iPhone:** Safari löscht Daten von Websites, die längere Zeit nicht geöffnet wurden. Vom Home-Bildschirm gestartete Apps sind davon ausgenommen. Installiere Lebenswerk deshalb und nutze zusätzlich Export oder Dropbox-Sync als Sicherung.
 
 ## Updates – deine Daten bleiben
 
@@ -75,19 +80,19 @@ npm test
 ## Daten
 
 - Alles liegt im lokalen Speicher des Browsers (`localStorage`) auf dem jeweiligen Gerät.
-- **Export** (Einstellungen → Daten exportieren) erzeugt `tagwerk-backup-JJJJ-MM-TT.json`. Auf dem Handy öffnet sich das Teilen-Menü, so kannst du die Datei z. B. in „Dateien“ sichern.
+- **Export** (Einstellungen → Daten exportieren) erzeugt `lebenswerk-backup-JJJJ-MM-TT.json`. Auf dem Handy öffnet sich das Teilen-Menü, so kannst du die Datei z. B. in „Dateien“ sichern.
 - **Import**: „Zusammenführen“ ergänzt die vorhandenen Daten, „Ersetzen“ löscht vorher alles auf diesem Gerät.
 
 ## Dropbox-Sync für eine eigene Installation einrichten
 
-> Für https://kaufmanm.github.io/tagwerk/ ist das bereits erledigt – dort einfach in der App verbinden. Die folgenden Schritte brauchst du nur, wenn du Tagwerk selbst betreibst (Fork, eigene Adresse) oder lokal mit Dropbox testen willst. Dauer: einmalig ca. 5 Minuten.
+> Für https://kaufmanm.github.io/tagwerk/ ist das bereits erledigt – dort einfach in der App verbinden. Die folgenden Schritte brauchst du nur, wenn du Lebenswerk selbst betreibst (Fork, eigene Adresse) oder lokal mit Dropbox testen willst. Dauer: einmalig ca. 5 Minuten.
 
-Der Sync läuft direkt zwischen Browser und Dropbox: ohne eigenen Server und ohne App-Secret (OAuth mit PKCE). Tagwerk speichert eine Datei `tagwerk.json` im App-Ordner der Dropbox. Mehrere Geräte werden zusammengeführt; pro Eintrag gewinnt die neueste Änderung, nichts wird blind überschrieben.
+Der Sync läuft direkt zwischen Browser und Dropbox: ohne eigenen Server und ohne App-Secret (OAuth mit PKCE). Lebenswerk speichert eine Datei `tagwerk.json` im App-Ordner der Dropbox. Mehrere Geräte werden zusammengeführt; pro Eintrag gewinnt die neueste Änderung, nichts wird blind überschrieben.
 
 1. Auf https://www.dropbox.com/developers/apps → **Create app**.
    - API: **Scoped access**
    - Zugriff: **App folder**
-   - Name: frei wählbar, z. B. „Tagwerk Sync“ (muss bei Dropbox eindeutig sein; daraus wird der Ordner `Apps/<Name>`)
+   - Name: frei wählbar, z. B. „Lebenswerk Sync“ (muss bei Dropbox eindeutig sein; daraus wird der Ordner `Apps/<Name>`)
 2. Tab **Permissions**: `files.content.write` und `files.content.read` anhaken → **Submit**.
 3. Tab **Settings**:
    - Unter **OAuth 2 → Redirect URIs** beide Adressen hinzufügen (genau so, mit `/` am Ende):
@@ -99,7 +104,7 @@ Der Sync läuft direkt zwischen Browser und Dropbox: ohne eigenen Server und ohn
    Der App-Key ist öffentlich und darf ins Repository (kein Geheimnis).
 5. Committen und pushen – fertig. In der App: Einstellungen → „Mit Dropbox verbinden“.
 
-Klappt die Rückleitung nach der Anmeldung in der installierten iPhone-App nicht, gibt es unter dem Verbinden-Knopf den Weg „Mit Code verbinden“: Dropbox zeigt einen Code an, den du in Tagwerk einfügst.
+Klappt die Rückleitung nach der Anmeldung in der installierten iPhone-App nicht, gibt es unter dem Verbinden-Knopf den Weg „Mit Code verbinden“: Dropbox zeigt einen Code an, den du in Lebenswerk einfügst.
 
 Eine neue Dropbox-App ist im Status „Development“ und kann von bis zu 500 Konten genutzt werden – für den eigenen Gebrauch reicht das.
 

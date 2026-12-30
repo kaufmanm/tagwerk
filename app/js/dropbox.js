@@ -61,7 +61,7 @@ export async function pkceChallenge(verifier) {
 
 /**
  * Adresse der Dropbox-Anmeldung. `manual`: ohne Weiterleitung – Dropbox zeigt einen Code an,
- * den man in Tagwerk einfügt (Ausweg, falls die Weiterleitung in einer installierten App scheitert).
+ * den man in Lebenswerk einfügt (Ausweg, falls die Weiterleitung in einer installierten App scheitert).
  */
 export async function authUrl({ manual = false } = {}) {
   const verifier = randomString(48);

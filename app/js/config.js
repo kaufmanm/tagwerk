@@ -1,4 +1,4 @@
-// Einstellungen für deine Installation von Tagwerk.
+// Einstellungen für deine Installation von Lebenswerk.
 
 /**
  * Dropbox-Sync: „App key“ deiner Dropbox-App (https://www.dropbox.com/developers/apps).
@@ -18,6 +18,6 @@ export const OPERATOR_URL = 'https://deepdb.ch';
 export const OPERATOR_ADDRESS = '';
 export const CONTACT_EMAIL = '';
 
-export const APP_VERSION = '1.7.0';
+export const APP_VERSION = '1.8.0';
 /** Wird beim Deployment durch den Commit-Hash ersetzt. */
 export const BUILD = '__BUILD__';

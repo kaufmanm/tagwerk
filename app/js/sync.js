@@ -11,6 +11,11 @@ let again = false;
 let timer = null;
 let knownRev; // Revision der Dropbox-Datei nach dem letzten erfolgreichen Sync (undefined = unbekannt)
 const listeners = new Set();
+let prepare; // (local, remote) => local, siehe syncOnce()
+
+export function setSyncPrepare(fn) {
+  prepare = fn;
+}
 
 /** Solange die App offen ist, so oft nach Änderungen anderer Geräte schauen. */
 export const POLL_INTERVAL = 60_000;
@@ -67,6 +72,7 @@ export function syncNow() {
     download: dbx.downloadFile,
     upload: dbx.uploadFile,
     getState,
+    prepare,
     setState: (s) => setState(s, 'sync'),
   })
     .then((result) => {

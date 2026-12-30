@@ -1,4 +1,4 @@
-// Service Worker: macht Tagwerk offline nutzbar und installierbar.
+// Service Worker: macht Lebenswerk offline nutzbar und installierbar.
 //
 // Updates: Jede Version liegt vollständig in einem eigenen Cache (tagwerk-<build>). Der Browser
 // erkennt eine neue Version an der geänderten sw.js, lädt beim Installieren alle Dateien auf einmal
