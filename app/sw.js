@@ -51,7 +51,10 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      for (const key of await caches.keys()) if (key !== CACHE) await caches.delete(key);
+      // GitHub Pages versions use seven hexadecimal build characters; never prune another app's cache.
+      for (const key of await caches.keys()) {
+        if (/^tagwerk-[0-9a-f]{7}$/.test(key) && key !== CACHE) await caches.delete(key);
+      }
       await self.clients.claim();
     })(),
   );
