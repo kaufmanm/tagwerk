@@ -7,8 +7,8 @@ export function privacySections() {
   const source = linkTo(SOURCE_URL);
   const website = linkTo(OPERATOR_URL);
   const contact = [RESPONSIBLE || OPERATOR, OPERATOR_ADDRESS, CONTACT_EMAIL].filter(Boolean).join(', ');
-  const who = lang === 'de' ? `Die ${OPERATOR || 'Betreiberin'}` : OPERATOR || 'The operator';
-  if (lang === 'de') {
+  const who = lang !== 'en' ? `Die ${OPERATOR || 'Betreiberin'}` : OPERATOR || 'The operator';
+  if (lang !== 'en') {
     return [
       ['Kurz gesagt', 'Lebenswerk speichert deine Gewohnheiten nur in deinem Browser auf deinem Gerät. Es gibt kein Konto, keine Werbung, kein Tracking, keine Cookies und keine Analyse-Dienste.'],
       contact ? ['Verantwortlich', contact, website] : null,

@@ -2321,3 +2321,16 @@ input.target-input:focus {
   10%, 86% { opacity: 1; }
   100% { opacity: 0; }
 }
+
+/* Native, zugängliche Sprachwahl auf jedem Gerät. */
+.language-selector {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  color: inherit;
+  background: var(--card);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: max(16px, 1rem);
+}

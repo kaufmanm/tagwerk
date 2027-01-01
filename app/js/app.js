@@ -4,7 +4,7 @@ import { addDays, fromKey, lastDays, monthGrid, todayKey } from './dates.js';
 import * as dbx from './dropbox.js';
 import { dropUntouchedExamples, SEED_T, seedExamples } from './examples.js';
 import { dateWithWeekday, dayMonth, dayNumber, monthTitle, timeOrDate, weekdayHeaders, weekdayLong, weekdayShort } from './format.js';
-import { categoryName, colorName, firstWeekday, lang, locale, t, tn } from './i18n.js';
+import { categoryName, colorName, firstWeekday, lang, languageChoice, locale, t, tn } from './i18n.js';
 import * as M from './model.js';
 import { privacySections } from './privacy.js';
 import { bestStreak, bestWeekStreak, currentStreak, currentWeekStreak, showsFlame } from './stats.js';
@@ -1780,6 +1780,22 @@ function SettingsView() {
     topbar({ left: backButton('/'), title: t('settings') }),
     appNotice(),
     group(null, h('div', { class: 'card list' }, linkRow('grid', t('manageCategories'), () => go('/categories'), 'categories'))),
+    group(
+      t('language'),
+      h('div', { class: 'card pad' }, h('select', {
+        class: 'language-selector', 'aria-label': t('language'), 'data-k': 'language',
+        onchange: (event) => {
+          const choice = event.target.value;
+          if (choice === languageChoice) return;
+          ui.flushNote?.();
+          prefs.set('language', choice === 'auto' ? undefined : choice);
+          if ((prefs.get('language') ?? 'auto') === choice) location.reload();
+          else event.target.value = languageChoice;
+        },
+      }, [['auto', t('languageAuto')], ['gsw', t('languageLabel')], ['de', 'Deutsch'], ['en', 'English']]
+        .map(([value, label]) => h('option', { value, selected: value === languageChoice }, label)))),
+      t('languageHint'),
+    ),
     group(t('companion'), companionPicker(), t('companionHint')),
     group(t('dropbox'), dropboxCard(st)),
     group(

@@ -38,7 +38,7 @@ Betrieben von der **DeepDB GmbH** ([deepdb.ch](https://deepdb.ch)). Kostenlos, o
 - **Letzte 7 Tage** auf dem Startbildschirm, Monatskalender pro Gewohnheit zum Nachtragen, Serien und Gesamtzahl
 - **Notiz pro Gewohnheit** direkt unter dem Titel und im Bearbeiten-Formular (wird automatisch gespeichert und synchronisiert)
 - **Daten lokal** im Browser, **Export/Import** als JSON-Datei, optional **Sync über Dropbox**
-- Deutsch und Englisch, Hell- und Dunkelmodus, offline nutzbar
+- Deutsch, Englisch und Schwiitzertüütsch (Schwiiz), Hell- und Dunkelmodus, offline nutzbar
 
 Reines HTML, CSS und JavaScript: kein Build-Schritt, keine Abhängigkeiten, keine externen Skripte oder Schriften.
 
