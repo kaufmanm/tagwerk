@@ -143,7 +143,7 @@ function route(nav) {
     ui.suppressRefresh = false;
     ui.subgoalEdit = null;
     draw();
-    root.scrollTo(0, nav === 'pop' ? scrollMemory.get(path) ?? 0 : 0);
+    window.scrollTo(0, nav === 'pop' ? scrollMemory.get(path) ?? 0 : 0);
     if (nav !== 'initial') root.querySelector('h1')?.focus({ preventScroll: true });
     return;
   }
@@ -152,7 +152,7 @@ function route(nav) {
 }
 
 function go(path) {
-  scrollMemory.set(current.path, root.scrollTop);
+  scrollMemory.set(current.path, window.scrollY);
   history.pushState({ d: depth() + 1 }, '', `#${path}`);
   route('push');
 }
@@ -174,19 +174,19 @@ function measureStickyUI() {
   const header = root.querySelector('.topbar')?.offsetHeight ?? 0;
   const summary = root.querySelector('.progress')?.offsetHeight ?? 0;
   root.style.setProperty('--header-height', `${header}px`);
-  root.style.setProperty('--sticky-height', `${header + summary}px`);
+  document.documentElement.style.setProperty('--sticky-height', `${header + summary}px`);
 }
 const stickyResize = typeof ResizeObserver === 'function' ? new ResizeObserver(measureStickyUI) : null;
 window.addEventListener('resize', measureStickyUI);
 
 function draw() {
   const focusKey = document.activeElement?.dataset?.k;
-  const top = root.scrollTop;
+  const top = window.scrollY;
   root.replaceChildren(ui.welcome ? WelcomeView() : current.route.view(current.params, current.query));
   stickyResize?.disconnect();
   for (const el of root.querySelectorAll('.topbar, .progress')) stickyResize?.observe(el);
   measureStickyUI();
-  root.scrollTop = top;
+  window.scrollTo(0, top);
   ui.popId = null;
   if (focusKey) root.querySelector(`[data-k="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
 }
@@ -443,9 +443,51 @@ function toggleSumEntries(id) {
     finishSubgoalEdit(true, false);
     if (ui.subgoalEdit) return;
   }
-  setSumCollapsed(id, !collapsedSums().has(id));
-  draw();
+  const closed = !collapsedSums().has(id);
+  setSumCollapsed(id, closed);
+  // Keep the control and neighboring rows in the DOM: replacing the scrolling
+  // view on a tap can invalidate WebKit's touch target.
+  const toggle = root.querySelector(`[data-k="sum-toggle-${CSS.escape(id)}"]`);
+  const panel = document.getElementById(`sum-entries-${id}`);
+  if (toggle && panel) {
+    panel.hidden = closed;
+    toggle.setAttribute('aria-expanded', String(!closed));
+  }
 }
+
+// Never let a touch that started on one habit control activate a different
+// control after a scroll, async redraw or keyboard/layout change. Keyboard
+// activations and deliberate subsequent taps keep their ordinary behavior.
+let habitTouch = null;
+document.addEventListener('pointerdown', (event) => {
+  habitTouch = null;
+  if (event.pointerType !== 'touch' || !event.isPrimary) return;
+  const button = event.target.closest?.('.habit button[data-k], .subs button[data-k]');
+  if (!button) return;
+  habitTouch = { key: button.dataset.k, pointer: event.pointerId, x: event.clientX, y: event.clientY, cancelled: false, until: Infinity };
+}, true);
+document.addEventListener('pointermove', (event) => {
+  if (habitTouch?.pointer === event.pointerId && Math.hypot(event.clientX - habitTouch.x, event.clientY - habitTouch.y) > 12) habitTouch.cancelled = true;
+}, true);
+document.addEventListener('pointerup', (event) => {
+  if (habitTouch?.pointer === event.pointerId) habitTouch.until = performance.now() + 800;
+}, true);
+document.addEventListener('pointercancel', (event) => {
+  if (habitTouch?.pointer === event.pointerId) {
+    habitTouch.cancelled = true;
+    habitTouch.until = performance.now() + 800;
+  }
+}, true);
+document.addEventListener('click', (event) => {
+  if (!habitTouch || event.detail === 0 || performance.now() > habitTouch.until) return;
+  const original = habitTouch;
+  habitTouch = null;
+  const control = event.target.closest?.('button[data-k]');
+  if (original.cancelled || original.key !== control?.dataset.k) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+}, true);
 
 // ---------- Reihenfolge ändern ----------
 
@@ -632,6 +674,7 @@ function habitRow(s, x, day, withGrip = false) {
           'aria-expanded': String(!collapsedSums().has(x.id)),
           'aria-controls': `sum-entries-${x.id}`,
           'data-k': `sum-toggle-${x.id}`,
+          onpointerdown: (event) => { if (ui.subgoalEdit?.hid === x.id) event.preventDefault(); },
           onclick: () => toggleSumEntries(x.id),
         }, icon('chevronRight'))
       : null,
@@ -716,9 +759,6 @@ function subgoalList(s, x, day) {
   const items = M.daySubgoals(s, x.id, day);
   const edit = ui.subgoalEdit?.hid === x.id && ui.subgoalEdit.day === day ? ui.subgoalEdit : null;
   const isSum = M.habitType(x) === 'sum';
-  if (isSum && collapsedSums().has(x.id) && !edit) {
-    return h('div', { class: 'subs', id: `sum-entries-${x.id}`, hidden: true });
-  }
   if (!items.length && !edit && !isSum) return null;
   const lines = items.map((g) => {
     if (edit?.sid === g.id) return isSum ? sumEditor(s, x, edit) : subgoalEditor(s, x, edit);
@@ -736,7 +776,7 @@ function subgoalList(s, x, day) {
     );
   });
   if (edit && !edit.sid) lines.push(isSum ? sumEditor(s, x, edit) : subgoalEditor(s, x, edit));
-  return h('div', { class: 'subs', id: isSum ? `sum-entries-${x.id}` : null }, lines);
+  return h('div', { class: 'subs', id: isSum ? `sum-entries-${x.id}` : null, hidden: isSum && collapsedSums().has(x.id) && !edit }, lines);
 }
 
 /** Menge eines neuen Eintrags, solange nichts anderes eingegeben ist. */
@@ -978,7 +1018,7 @@ function revealEditor() {
   const progress = root.querySelector('.progress');
   const overlay = progress && progress.getBoundingClientRect().top <= top + bar + 1 ? progress.offsetHeight : 0;
   const by = Math.min(rect.bottom + 12 - bottom, rect.top - top - bar - overlay - 12); // Eingabefeld bleibt sichtbar
-  if (by > 0) root.scrollBy({ top: by });
+  if (by > 0) window.scrollBy({ top: by });
 }
 window.visualViewport?.addEventListener('resize', revealEditor);
 

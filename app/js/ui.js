@@ -154,11 +154,11 @@ export function vibrate(ms) {
 }
 
 /** Auto-scroll inside the content viewport, not the window or pinned overlays. */
-function dragScrollSpeed(scroller, pointerY) {
+function dragScrollSpeed(pointerY) {
   const edge = 90;
-  const bounds = scroller.getBoundingClientRect();
-  const header = scroller.querySelector('.topbar')?.getBoundingClientRect().bottom ?? bounds.top;
-  const summary = scroller.querySelector('.progress')?.getBoundingClientRect();
+  const bounds = { top: window.visualViewport?.offsetTop ?? 0, bottom: (window.visualViewport?.offsetTop ?? 0) + (window.visualViewport?.height ?? innerHeight) };
+  const header = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? bounds.top;
+  const summary = document.querySelector('.progress')?.getBoundingClientRect();
   const top = Math.max(bounds.top, header, summary && summary.top <= header + 1 ? summary.bottom : bounds.top);
   const bottom = Math.min(bounds.bottom, (window.visualViewport?.offsetTop ?? 0) + (window.visualViewport?.height ?? innerHeight));
   const upperEdge = Math.min(top + edge, (top + bottom) / 2);
@@ -201,7 +201,7 @@ export function sortable(container, { items, handle, onMove, onStart, onEnd }) {
     if (!hit) return;
     event.preventDefault();
     const { grip, item } = hit;
-    const scroller = document.getElementById('app');
+    const scroller = document.scrollingElement;
     const all = list();
     const from = all.indexOf(item);
     const boxes = all.map((el) => el.getBoundingClientRect());
@@ -236,9 +236,9 @@ export function sortable(container, { items, handle, onMove, onStart, onEnd }) {
     };
     // Am oberen/unteren Rand mitscrollen
     const tick = () => {
-      const speed = dragScrollSpeed(scroller, pointerY);
+      const speed = dragScrollSpeed(pointerY);
       if (speed) {
-        scroller.scrollBy(0, speed);
+        window.scrollBy(0, speed);
         layout();
       }
       frame = requestAnimationFrame(tick);
@@ -288,7 +288,7 @@ export function dragBetween(container, { group, header, list, items, handle, onD
     const item = grip?.closest(items);
     if (!item || !container.contains(item)) return;
     event.preventDefault();
-    const scroller = document.getElementById('app');
+    const scroller = document.scrollingElement;
     const fromGroup = item.closest(group);
     const fromList = [...fromGroup.querySelector(list).querySelectorAll(`:scope > ${items}`)];
     const from = { group: fromGroup.dataset.group, index: fromList.indexOf(item) };
@@ -339,9 +339,9 @@ export function dragBetween(container, { group, header, list, items, handle, onD
       }
     };
     const tick = () => {
-      const speed = dragScrollSpeed(scroller, pointerY);
+      const speed = dragScrollSpeed(pointerY);
       if (speed) {
-        scroller.scrollBy(0, speed);
+        window.scrollBy(0, speed);
         layout();
       }
       frame = requestAnimationFrame(tick);

@@ -29,24 +29,25 @@ class Runner: NSObject, WKNavigationDelegate {
    const box=el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height];};
    const equal=(a,b)=>a.every((v,i)=>Math.abs(v-b[i])<1.1);
    check(root.querySelectorAll('.habit').length>=12,'seed habits loaded');
-   check(root.scrollHeight>root.clientHeight+100,'list is scrollable');
+   const scroll=document.scrollingElement;
+   check(scroll.scrollHeight>innerHeight+100,'native document is scrollable');
    const card=root.querySelector('.progress'), pet=card.querySelector('.companion');
    check(pet,'companion present');
-   root.scrollTop=300;await delay(90);
+   scroll.scrollTop=300;await delay(90);
    let statusBefore=box(card), petBefore=box(pet);
    check(Math.abs(statusBefore[1]-root.querySelector('.topbar').getBoundingClientRect().bottom)<2,'progress pinned under header');
    const row=root.querySelector('.type-todo .row-main');
    row.click();await delay(260);
-   check(root.scrollTop>=299,'scroll does not jump on completion');
+   check(scroll.scrollTop>=299,'scroll does not jump on completion');
    statusBefore=box(root.querySelector('.progress'));petBefore=box(root.querySelector('.progress .companion'));
    const stage=document.querySelector('.companion-stage'), toast=document.querySelector('.toast');
    check(stage&&toast,'actual habit completion generated reaction and status');
    check(getComputedStyle(stage).pointerEvents==='none','reaction passes taps');
    const stageBefore=box(stage),animBefore=box(stage.firstChild),toastBefore=box(toast),rowBefore=box(root.querySelector('.type-todo .row-main'));
-   root.scrollTop= Math.min(700,root.scrollHeight-root.clientHeight);await delay(120);
-   check(root.scrollTop>300,'content moved');
+   scroll.scrollTop= Math.min(700,scroll.scrollHeight-innerHeight);await delay(120);
+   check(scroll.scrollTop>300,'content moved');
    check(!equal(rowBefore,box(root.querySelector('.type-todo .row-main'))),'habit row moved');
-   check(window.scrollY===0,'document viewport does not scroll');
+   check(window.scrollY>300&&root.scrollTop===0,'native document scrolls (no nested scroll layer)');
    check(equal(statusBefore,box(root.querySelector('.progress'))),'summary retained viewport position '+statusBefore+' vs '+box(root.querySelector('.progress')));
    check(equal(petBefore,box(root.querySelector('.progress .companion'))),'small pet retained viewport position');
    check(equal(stageBefore,box(stage))&&equal(animBefore,box(stage.firstChild)),'reaction overlay retained viewport position');
@@ -54,13 +55,13 @@ class Runner: NSObject, WKNavigationDelegate {
    check(document.querySelector('.toast-action'),'undo is still present');
    document.querySelector('.toast-action').click();await delay(80);
    check(root.querySelector('.type-todo .row-main').getAttribute('aria-checked')==='false','Undo succeeds');
-   const saved=root.scrollTop;root.querySelector('[data-k=settings]').click();await delay(70);
-   check(root.scrollTop===0,'new route starts at top');
+   const saved=scroll.scrollTop;root.querySelector('[data-k=settings]').click();await delay(70);
+   check(scroll.scrollTop===0,'new route starts at top');
    root.querySelector('[data-k=back]').click();await delay(170);
-   check(Math.abs(root.scrollTop-saved)<2,'back restores scroll position');
+   check(Math.abs(scroll.scrollTop-saved)<2,'back restores scroll position');
    check(!document.querySelector('.companion-stage')||getComputedStyle(document.querySelector('.companion-stage')).pointerEvents==='none','no interaction blocking');
    // actual keyboard and pointer reorder actions at a nonzero content scroll offset.
-   root.scrollTop=300;
+   scroll.scrollTop=300;
    let groups=[...root.querySelectorAll('.groups > .group')];
    const ids=groups.map(g=>g.dataset.group);
    groups[1].querySelector('.group-grip').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}));
@@ -83,7 +84,7 @@ class Runner: NSObject, WKNavigationDelegate {
    input.value='QA Wasser';input.dispatchEvent(new Event('input',{bubbles:true}));amount.value='1';amount.dispatchEvent(new Event('input',{bubbles:true}));
    root.querySelector('.sub-save').click();await delay(150);
    check(root.textContent.includes('QA Wasser'),'named sum entry saved');
-   check(window.scrollY===0,'viewport stays fixed after sum');
+   check(root.scrollTop===0,'no nested scroll after sum');
    check(document.querySelector('.companion-stage')&&document.querySelector('.toast'),'sum also generates status and reaction');
    const sumItem=()=>root.querySelector('.type-sum').closest('.item');
    const clickToggle=()=>sumItem().querySelector('.sum-toggle').click();
@@ -94,15 +95,43 @@ class Runner: NSObject, WKNavigationDelegate {
    const bounds=toggle.getBoundingClientRect(), rowBox=sumItem().querySelector('.habit').getBoundingClientRect();
    check(bounds.width>=43.9&&bounds.height>=43.9&&bounds.right<=rowBox.right,'chevron mobile tap area inside row');
    const beforeData=localStorage.getItem('tagwerk:data:v2'), beforeTotal=sumItem().querySelector('.row-main').textContent;
-   clickToggle();await delay(60);
+   // Scroll the actual toggle into the visible section below the pinned summary.
+   const scrollToggle=(offset)=>{const r=sumItem().querySelector('.sum-toggle').getBoundingClientRect();window.scrollBy(0,r.top-offset);};
+   scrollToggle(Math.round(innerHeight*.62));await delay(100);
+   const liveButton=sumItem().querySelector('.sum-toggle');
+   const center=()=>{const r=sumItem().querySelector('.sum-toggle').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};};
+   const hit=()=>{const p=center();return document.elementFromPoint(p.x,p.y)?.closest('button');};
+   const tap=(button, target=button, moved=false)=>{
+     const rect=button.getBoundingClientRect(),p={x:rect.x+rect.width/2,y:rect.y+rect.height/2},init={pointerId:99,pointerType:'touch',isPrimary:true,button:0,bubbles:true,cancelable:true,clientX:p.x,clientY:p.y};
+     button.dispatchEvent(new PointerEvent('pointerdown',init));
+     if(moved)button.dispatchEvent(new PointerEvent('pointermove',{...init,clientY:p.y+50}));
+     button.dispatchEvent(new PointerEvent('pointerup',init));
+     target.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,detail:1,clientX:p.x,clientY:p.y}));
+   };
+   check(hit()===liveButton,'real hit test at lower scrolled position identifies chevron');
+   const next=Array.from(root.querySelectorAll('.habit .row-main')).find(el=>el.getAttribute('role')==='checkbox'&&el.getAttribute('aria-checked')==='false');
+   check(next,'neighbor available for touch retarget regression');
+   tap(liveButton,next);await delay(60);
+   check(next.getAttribute('aria-checked')==='false'&&localStorage.getItem('tagwerk:data:v2')===beforeData,'retargeted touch cannot check another habit');
+   tap(liveButton,liveButton,true);await delay(60);
+   check(!list().hidden,'scroll gesture never toggles');
+   tap(liveButton);await delay(60);
+   check(sumItem().querySelector('.sum-toggle')===liveButton&&liveButton.isConnected,'accordion preserves control node');
    check(sumItem().querySelector('.sum-toggle').getAttribute('aria-expanded')==='false'&&list().hidden,'chevron collapses entries only');
    check(sumItem().querySelector('.row-main').textContent===beforeTotal,'sum and progress remain visible');
    check(localStorage.getItem('tagwerk:data:v2')===beforeData,'collapse never changes habit data');
    check(JSON.parse(localStorage.getItem('tagwerk:prefs')).collapsedSums.includes(habitId),'collapse persisted per habit');
    root.querySelector('[data-k=settings]').click();await delay(70);root.querySelector('[data-k=back]').click();await delay(100);
    check(list().hidden,'collapse persists across navigation');
-   clickToggle();await delay(60);
+   scrollToggle(Math.round(innerHeight*.75));await delay(100);
+   check(hit()===sumItem().querySelector('.sum-toggle'),'hit-test after navigation at lower position');
+   tap(hit());await delay(60);
    check(!list().hidden&&list().textContent.includes('QA Wasser'),'expand restores exact entry');
+   const nextTap=Array.from(root.querySelectorAll('.habit .row-main')).find(el=>el.getAttribute('role')==='checkbox'&&el.getAttribute('aria-checked')==='false');
+   const nextKey=nextTap.dataset.k;tap(nextTap);await delay(60);
+   check([...root.querySelectorAll('[data-k]')].find(el=>el.dataset.k===nextKey).getAttribute('aria-checked')==='true','new intentional touch checks own habit');
+   document.querySelector('.toast-action').click();await delay(60);
+   check([...root.querySelectorAll('[data-k]')].find(el=>el.dataset.k===nextKey).getAttribute('aria-checked')==='false','undo unaffected');
    clickToggle();await delay(40);
    sumItem().querySelector('[data-k^=addsub-]').click();await delay(70);
    check(!list().hidden&&sumItem().querySelector('.sub-amount-input'),'plus expands and opens entry editor');
@@ -127,7 +156,7 @@ class Runner: NSObject, WKNavigationDelegate {
    check(!sumItem().querySelector('.sum-toggle')&&!sumItem().querySelector('.sub-text'),'last deletion removes chevron');
    document.querySelector('.toast-action').click();await delay(65);
    check(sumItem().querySelector('.sum-toggle')&&sumItem().querySelectorAll('.sub-text').length===1,'Undo restores entry and chevron');
-   return {width:innerWidth,height:innerHeight,documentScroll:scrollY,scroll:saved,stage:stageBefore,toast:toastBefore,summary:statusBefore,checks:46};
+   return {width:innerWidth,height:innerHeight,documentScroll:scrollY,scroll:saved,stage:stageBefore,toast:toastBefore,summary:statusBefore,checks:54};
    """,arguments:[:],in:nil,contentWorld:.page)
    print(result as Any)
    exit(0)
