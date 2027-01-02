@@ -681,6 +681,27 @@ h1:focus {
   height: 20px;
 }
 
+/* Compact, separate 44px tap targets; the amount remains readable when folded. */
+.habit.type-sum .row-main {
+  min-width: 0;
+  padding-inline: 12px 4px;
+  gap: 8px;
+}
+
+.habit.type-sum .row-more {
+  flex: 0 0 44px;
+  width: 44px;
+  min-height: 44px;
+}
+
+.sum-toggle .icon {
+  transition: transform 0.15s ease;
+}
+
+.sum-toggle[aria-expanded='true'] .icon {
+  transform: rotate(90deg);
+}
+
 .row-more.danger {
   color: var(--danger);
 }
@@ -779,6 +800,10 @@ h1:focus {
 /* Teilziele unter einer Gewohnheit */
 .subs {
   padding: 0 8px 8px 60px;
+}
+
+.subs:empty {
+  padding: 0;
 }
 
 .sub {

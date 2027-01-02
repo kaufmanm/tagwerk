@@ -82,7 +82,36 @@ class Runner: NSObject, WKNavigationDelegate {
    check(root.textContent.includes('QA Wasser'),'named sum entry saved');
    check(window.scrollY===0,'viewport stays fixed after sum');
    check(document.querySelector('.companion-stage')&&document.querySelector('.toast'),'sum also generates status and reaction');
-   return {width:innerWidth,height:innerHeight,documentScroll:scrollY,scroll:saved,stage:stageBefore,toast:toastBefore,summary:statusBefore,checks:25};
+   const sumItem=()=>root.querySelector('.type-sum').closest('.item');
+   const clickToggle=()=>sumItem().querySelector('.sum-toggle').click();
+   const list=()=>document.getElementById(sumItem().querySelector('.sum-toggle').getAttribute('aria-controls'));
+   const habitId=sumItem().dataset.id;
+   let toggle=sumItem().querySelector('.sum-toggle');
+   check(toggle.getAttribute('aria-expanded')==='true'&&list().textContent.includes('QA Wasser'),'default expanded, accessible target');
+   const bounds=toggle.getBoundingClientRect(), rowBox=sumItem().querySelector('.habit').getBoundingClientRect();
+   check(bounds.width>=43.9&&bounds.height>=43.9&&bounds.right<=rowBox.right,'chevron mobile tap area inside row');
+   const beforeData=localStorage.getItem('tagwerk:data:v2'), beforeTotal=sumItem().querySelector('.row-main').textContent;
+   clickToggle();await delay(60);
+   check(sumItem().querySelector('.sum-toggle').getAttribute('aria-expanded')==='false'&&list().hidden,'chevron collapses entries only');
+   check(sumItem().querySelector('.row-main').textContent===beforeTotal,'sum and progress remain visible');
+   check(localStorage.getItem('tagwerk:data:v2')===beforeData,'collapse never changes habit data');
+   check(JSON.parse(localStorage.getItem('tagwerk:prefs')).collapsedSums.includes(habitId),'collapse persisted per habit');
+   root.querySelector('[data-k=settings]').click();await delay(70);root.querySelector('[data-k=back]').click();await delay(100);
+   check(list().hidden,'collapse persists across navigation');
+   clickToggle();await delay(60);
+   check(!list().hidden&&list().textContent.includes('QA Wasser'),'expand restores exact entry');
+   clickToggle();await delay(40);
+   sumItem().querySelector('[data-k^=addsub-]').click();await delay(70);
+   check(!list().hidden&&sumItem().querySelector('.sub-amount-input'),'plus expands and opens entry editor');
+   const text2=sumItem().querySelector('[data-k=sub-input]'), amount2=sumItem().querySelector('.sub-amount-input');
+   text2.value='QA Tee';text2.dispatchEvent(new Event('input',{bubbles:true}));amount2.value='0.5';amount2.dispatchEvent(new Event('input',{bubbles:true}));
+   clickToggle();await delay(90);
+   check(list().hidden,'collapse during editing commits and folds');
+   clickToggle();await delay(70);
+   check(list().textContent.includes('QA Tee')&&list().textContent.includes('QA Wasser'),'both named entries retained');
+   check(sumItem().querySelectorAll('.sub-text').length===2,'no duplicate sum entry');
+   check(!root.querySelector('.type-todo .sum-toggle'),'other habits unchanged');
+   return {width:innerWidth,height:innerHeight,documentScroll:scrollY,scroll:saved,stage:stageBefore,toast:toastBefore,summary:statusBefore,checks:38};
    """,arguments:[:],in:nil,contentWorld:.page)
    print(result as Any)
    exit(0)

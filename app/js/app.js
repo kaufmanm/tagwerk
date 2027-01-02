@@ -424,6 +424,29 @@ function toggleGroup(id) {
   draw();
 }
 
+// Summeneinträge können unabhängig von der Kategorie ausgeblendet werden.
+function collapsedSums() {
+  const ids = prefs.get('collapsedSums');
+  return new Set(Array.isArray(ids) ? ids : []);
+}
+
+function setSumCollapsed(id, closed) {
+  const ids = collapsedSums();
+  if (closed) ids.add(id);
+  else ids.delete(id);
+  prefs.set('collapsedSums', ids.size ? [...ids] : undefined);
+}
+
+function toggleSumEntries(id) {
+  // Ein offener Editor darf beim Einklappen nicht einfach verloren gehen.
+  if (ui.subgoalEdit?.hid === id) {
+    finishSubgoalEdit(true, false);
+    if (ui.subgoalEdit) return;
+  }
+  setSumCollapsed(id, !collapsedSums().has(id));
+  draw();
+}
+
 // ---------- Reihenfolge ändern ----------
 
 function gripButton(name, k, cls) {
@@ -600,6 +623,18 @@ function habitRow(s, x, day, withGrip = false) {
     type === 'count' && n > 0
       ? h('button', { type: 'button', class: 'row-more', 'aria-label': t('countMinus', { name: x.name }), 'data-k': `minus-${x.id}`, onclick: () => changeCount(x, day, -1) }, icon('minus'))
       : null,
+    type === 'sum'
+      ? h('button', {
+          type: 'button',
+          class: 'row-more sum-toggle',
+          'aria-label': t('toggleSumEntries', { name: x.name }),
+          title: t('toggleSumEntries', { name: x.name }),
+          'aria-expanded': String(!collapsedSums().has(x.id)),
+          'aria-controls': `sum-entries-${x.id}`,
+          'data-k': `sum-toggle-${x.id}`,
+          onclick: () => toggleSumEntries(x.id),
+        }, icon('chevronRight'))
+      : null,
     type === 'subgoals' || type === 'sum'
       ? h(
           'button',
@@ -680,8 +715,11 @@ function setCountWithUndo(habit, day, before, n, cheerUp = false) {
 function subgoalList(s, x, day) {
   const items = M.daySubgoals(s, x.id, day);
   const edit = ui.subgoalEdit?.hid === x.id && ui.subgoalEdit.day === day ? ui.subgoalEdit : null;
-  if (!items.length && !edit) return null;
   const isSum = M.habitType(x) === 'sum';
+  if (isSum && collapsedSums().has(x.id) && !edit) {
+    return h('div', { class: 'subs', id: `sum-entries-${x.id}`, hidden: true });
+  }
+  if (!items.length && !edit && !isSum) return null;
   const lines = items.map((g) => {
     if (edit?.sid === g.id) return isSum ? sumEditor(s, x, edit) : subgoalEditor(s, x, edit);
     const name = entryName(x, g);
@@ -698,7 +736,7 @@ function subgoalList(s, x, day) {
     );
   });
   if (edit && !edit.sid) lines.push(isSum ? sumEditor(s, x, edit) : subgoalEditor(s, x, edit));
-  return h('div', { class: 'subs' }, lines);
+  return h('div', { class: 'subs', id: isSum ? `sum-entries-${x.id}` : null }, lines);
 }
 
 /** Menge eines neuen Eintrags, solange nichts anderes eingegeben ist. */
@@ -911,6 +949,7 @@ function suggestionList(s, habit, edit, inputs, onPick) {
 }
 
 function startSubgoalEdit(habit, day, g) {
+  if (M.habitType(habit) === 'sum' && collapsedSums().has(habit.id)) setSumCollapsed(habit.id, false);
   ui.subgoalEdit = {
     hid: habit.id,
     day,
