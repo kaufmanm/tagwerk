@@ -74,7 +74,10 @@ class Runner: NSObject, WKNavigationDelegate {
    emit('pointerdown',fromRect.y+5);emit('pointermove',toRect.y);emit('pointerup',toRect.y);
    await delay(100);
    check(root.querySelector('[data-id="'+id+'"]').closest('.group').dataset.group===dest,'cross-category pointer reorder works when scrolled');
-   const sum=root.querySelector('.type-sum .row-main');sum.click();await delay(90);
+   const sum=root.querySelector('.type-sum .row-main');
+   check(!root.querySelector('.type-sum .sum-toggle'),'empty sum has no chevron');
+   sum.click();await delay(90);
+   check(!root.querySelector('.type-sum .sum-toggle'),'unsaved first entry has no chevron');
    const input=root.querySelector('[data-k=sub-input]'), amount=root.querySelector('.sub-amount-input');
    check(input&&amount,'sum editor opens after scroll');
    input.value='QA Wasser';input.dispatchEvent(new Event('input',{bubbles:true}));amount.value='1';amount.dispatchEvent(new Event('input',{bubbles:true}));
@@ -111,7 +114,20 @@ class Runner: NSObject, WKNavigationDelegate {
    check(list().textContent.includes('QA Tee')&&list().textContent.includes('QA Wasser'),'both named entries retained');
    check(sumItem().querySelectorAll('.sub-text').length===2,'no duplicate sum entry');
    check(!root.querySelector('.type-todo .sum-toggle'),'other habits unchanged');
-   return {width:innerWidth,height:innerHeight,documentScroll:scrollY,scroll:saved,stage:stageBefore,toast:toastBefore,summary:statusBefore,checks:38};
+   const days=[...root.querySelectorAll('.week-day')], selected=days.findIndex(b=>b.classList.contains('selected'));
+   const other=days.findIndex(b=>!b.classList.contains('selected')&&!b.disabled);
+   check(selected>=0&&other>=0,'week navigation available');
+   days[other].click();await delay(65);
+   check(!root.querySelector('.type-sum .sum-toggle'),'empty day has no chevron even when another day has entries');
+   root.querySelectorAll('.week-day')[selected].click();await delay(65);
+   check(root.querySelector('.type-sum .sum-toggle'),'chevron reappears on day with entries');
+   sumItem().querySelector('.sub-del').click();await delay(60);
+   check(sumItem().querySelector('.sum-toggle')&&sumItem().querySelectorAll('.sub-text').length===1,'chevron remains after deleting one of two');
+   sumItem().querySelector('.sub-del').click();await delay(60);
+   check(!sumItem().querySelector('.sum-toggle')&&!sumItem().querySelector('.sub-text'),'last deletion removes chevron');
+   document.querySelector('.toast-action').click();await delay(65);
+   check(sumItem().querySelector('.sum-toggle')&&sumItem().querySelectorAll('.sub-text').length===1,'Undo restores entry and chevron');
+   return {width:innerWidth,height:innerHeight,documentScroll:scrollY,scroll:saved,stage:stageBefore,toast:toastBefore,summary:statusBefore,checks:46};
    """,arguments:[:],in:nil,contentWorld:.page)
    print(result as Any)
    exit(0)

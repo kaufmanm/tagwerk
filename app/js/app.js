@@ -623,7 +623,7 @@ function habitRow(s, x, day, withGrip = false) {
     type === 'count' && n > 0
       ? h('button', { type: 'button', class: 'row-more', 'aria-label': t('countMinus', { name: x.name }), 'data-k': `minus-${x.id}`, onclick: () => changeCount(x, day, -1) }, icon('minus'))
       : null,
-    type === 'sum'
+    type === 'sum' && M.daySubgoals(s, x.id, day).length > 0
       ? h('button', {
           type: 'button',
           class: 'row-more sum-toggle',
