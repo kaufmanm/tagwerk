@@ -153,6 +153,19 @@ export function vibrate(ms) {
   }
 }
 
+/** Auto-scroll inside the content viewport, not the window or pinned overlays. */
+function dragScrollSpeed(scroller, pointerY) {
+  const edge = 90;
+  const bounds = scroller.getBoundingClientRect();
+  const header = scroller.querySelector('.topbar')?.getBoundingClientRect().bottom ?? bounds.top;
+  const summary = scroller.querySelector('.progress')?.getBoundingClientRect();
+  const top = Math.max(bounds.top, header, summary && summary.top <= header + 1 ? summary.bottom : bounds.top);
+  const bottom = Math.min(bounds.bottom, (window.visualViewport?.offsetTop ?? 0) + (window.visualViewport?.height ?? innerHeight));
+  const upperEdge = Math.min(top + edge, (top + bottom) / 2);
+  const lowerEdge = Math.max(bottom - edge, (top + bottom) / 2);
+  return pointerY < upperEdge ? -Math.ceil((upperEdge - pointerY) / 6) : pointerY > lowerEdge ? Math.ceil((pointerY - lowerEdge) / 6) : 0;
+}
+
 /**
  * Macht Einträge eines Containers verschiebbar: am Griff ziehen (Finger oder Maus) oder mit
  * den Pfeiltasten hoch/runter, wenn der Griff den Fokus hat.
@@ -188,20 +201,21 @@ export function sortable(container, { items, handle, onMove, onStart, onEnd }) {
     if (!hit) return;
     event.preventDefault();
     const { grip, item } = hit;
+    const scroller = document.getElementById('app');
     const all = list();
     const from = all.indexOf(item);
     const boxes = all.map((el) => el.getBoundingClientRect());
-    const tops = boxes.map((b) => b.top + scrollY);
+    const tops = boxes.map((b) => b.top + scroller.scrollTop);
     const heights = boxes.map((b) => b.height);
     const gap = all.length > 1 ? Math.max(0, tops[1] - tops[0] - heights[0]) : 0;
     const shift = heights[from] + gap;
-    const startY = event.clientY + scrollY;
+    const startY = event.clientY + scroller.scrollTop;
     let pointerY = event.clientY;
     let to = from;
     let frame = 0;
 
     const layout = () => {
-      const dy = pointerY + scrollY - startY;
+      const dy = pointerY + scroller.scrollTop - startY;
       item.style.transform = `translateY(${dy}px)`;
       const center = tops[from] + heights[from] / 2 + dy;
       to = from;
@@ -222,10 +236,9 @@ export function sortable(container, { items, handle, onMove, onStart, onEnd }) {
     };
     // Am oberen/unteren Rand mitscrollen
     const tick = () => {
-      const edge = 90;
-      const speed = pointerY < edge ? -Math.ceil((edge - pointerY) / 6) : pointerY > innerHeight - edge ? Math.ceil((pointerY - innerHeight + edge) / 6) : 0;
+      const speed = dragScrollSpeed(scroller, pointerY);
       if (speed) {
-        scrollBy(0, speed);
+        scroller.scrollBy(0, speed);
         layout();
       }
       frame = requestAnimationFrame(tick);
@@ -275,6 +288,7 @@ export function dragBetween(container, { group, header, list, items, handle, onD
     const item = grip?.closest(items);
     if (!item || !container.contains(item)) return;
     event.preventDefault();
+    const scroller = document.getElementById('app');
     const fromGroup = item.closest(group);
     const fromList = [...fromGroup.querySelector(list).querySelectorAll(`:scope > ${items}`)];
     const from = { group: fromGroup.dataset.group, index: fromList.indexOf(item) };
@@ -286,16 +300,16 @@ export function dragBetween(container, { group, header, list, items, handle, onD
       if (listEl && !listEl.hidden) {
         const els = [...listEl.querySelectorAll(`:scope > ${items}`)];
         const box = listEl.getBoundingClientRect();
-        els.forEach((el, i) => slots.push({ group: g.dataset.group, index: i, y: el.getBoundingClientRect().top + scrollY, box }));
+        els.forEach((el, i) => slots.push({ group: g.dataset.group, index: i, y: el.getBoundingClientRect().top + scroller.scrollTop, box }));
         const last = els.at(-1)?.getBoundingClientRect();
-        slots.push({ group: g.dataset.group, index: els.length, y: (last ? last.bottom : box.top) + scrollY, box });
+        slots.push({ group: g.dataset.group, index: els.length, y: (last ? last.bottom : box.top) + scroller.scrollTop, box });
       } else {
         const head = g.querySelector(header);
         const r = head.getBoundingClientRect();
-        slots.push({ group: g.dataset.group, index: Infinity, y: r.top + r.height / 2 + scrollY, head });
+        slots.push({ group: g.dataset.group, index: Infinity, y: r.top + r.height / 2 + scroller.scrollTop, head });
       }
     }
-    const startY = event.clientY + scrollY;
+    const startY = event.clientY + scroller.scrollTop;
     let pointerY = event.clientY;
     let slot = null;
     let frame = 0;
@@ -306,7 +320,7 @@ export function dragBetween(container, { group, header, list, items, handle, onD
     let marked = null;
 
     const layout = () => {
-      const y = pointerY + scrollY;
+      const y = pointerY + scroller.scrollTop;
       item.style.transform = `translateY(${y - startY}px)`;
       slot = slots.reduce((best, s) => (Math.abs(s.y - y) < Math.abs(best.y - y) ? s : best), slots[0]);
       const noop = slot.group === from.group && (slot.index === from.index || slot.index === from.index + 1);
@@ -318,17 +332,16 @@ export function dragBetween(container, { group, header, list, items, handle, onD
         marked = slot.head;
       } else {
         line.hidden = noop;
-        line.style.top = `${slot.y - scrollY - 1}px`;
+        line.style.top = `${slot.y - scroller.scrollTop - 1}px`;
         line.style.left = `${slot.box.left + 12}px`;
         line.style.width = `${slot.box.width - 24}px`;
         line.style.setProperty('--c', getComputedStyle(container.querySelector(`${group}[data-group="${slot.group}"]`)).getPropertyValue('--c'));
       }
     };
     const tick = () => {
-      const edge = 90;
-      const speed = pointerY < edge ? -Math.ceil((edge - pointerY) / 6) : pointerY > innerHeight - edge ? Math.ceil((pointerY - innerHeight + edge) / 6) : 0;
+      const speed = dragScrollSpeed(scroller, pointerY);
       if (speed) {
-        scrollBy(0, speed);
+        scroller.scrollBy(0, speed);
         layout();
       }
       frame = requestAnimationFrame(tick);

@@ -143,7 +143,7 @@ function route(nav) {
     ui.suppressRefresh = false;
     ui.subgoalEdit = null;
     draw();
-    scrollTo(0, nav === 'pop' ? scrollMemory.get(path) ?? 0 : 0);
+    root.scrollTo(0, nav === 'pop' ? scrollMemory.get(path) ?? 0 : 0);
     if (nav !== 'initial') root.querySelector('h1')?.focus({ preventScroll: true });
     return;
   }
@@ -152,7 +152,7 @@ function route(nav) {
 }
 
 function go(path) {
-  scrollMemory.set(current.path, scrollY);
+  scrollMemory.set(current.path, root.scrollTop);
   history.pushState({ d: depth() + 1 }, '', `#${path}`);
   route('push');
 }
@@ -169,9 +169,24 @@ function back(fallback = '/') {
 
 addEventListener('popstate', () => route('pop'));
 
+// Measure sticky UI rather than assuming a fixed text height (Dynamic Type / translations).
+function measureStickyUI() {
+  const header = root.querySelector('.topbar')?.offsetHeight ?? 0;
+  const summary = root.querySelector('.progress')?.offsetHeight ?? 0;
+  root.style.setProperty('--header-height', `${header}px`);
+  root.style.setProperty('--sticky-height', `${header + summary}px`);
+}
+const stickyResize = typeof ResizeObserver === 'function' ? new ResizeObserver(measureStickyUI) : null;
+window.addEventListener('resize', measureStickyUI);
+
 function draw() {
   const focusKey = document.activeElement?.dataset?.k;
+  const top = root.scrollTop;
   root.replaceChildren(ui.welcome ? WelcomeView() : current.route.view(current.params, current.query));
+  stickyResize?.disconnect();
+  for (const el of root.querySelectorAll('.topbar, .progress')) stickyResize?.observe(el);
+  measureStickyUI();
+  root.scrollTop = top;
   ui.popId = null;
   if (focusKey) root.querySelector(`[data-k="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
 }
@@ -921,8 +936,10 @@ function revealEditor() {
   const bottom = top + (view?.height ?? innerHeight);
   const rect = box.getBoundingClientRect();
   const bar = root.querySelector('.topbar')?.offsetHeight ?? 0;
-  const by = Math.min(rect.bottom + 12 - bottom, rect.top - top - bar - 12); // Eingabefeld bleibt sichtbar
-  if (by > 0) scrollBy({ top: by });
+  const progress = root.querySelector('.progress');
+  const overlay = progress && progress.getBoundingClientRect().top <= top + bar + 1 ? progress.offsetHeight : 0;
+  const by = Math.min(rect.bottom + 12 - bottom, rect.top - top - bar - overlay - 12); // Eingabefeld bleibt sichtbar
+  if (by > 0) root.scrollBy({ top: by });
 }
 window.visualViewport?.addEventListener('resize', revealEditor);
 
